@@ -1,0 +1,110 @@
+"use client";
+
+import Papa from "papaparse";
+import { cleanGrid, toIdentifier, uniqueName } from "./clean";
+import { execute, getDb, quoteIdent, runQuery } from "./duckdb";
+import type { Cell, TableInfo } from "./types";
+
+type Grid = Cell[][];
+
+function excelCellValue(v: unknown): Cell {
+  if (v === null || v === undefined) return null;
+  if (v instanceof Date) {
+    const iso = v.toISOString();
+    return iso.endsWith("T00:00:00.000Z") ? iso.slice(0, 10) : iso.replace("T", " ").slice(0, 19);
+  }
+  if (typeof v === "number" || typeof v === "string" || typeof v === "boolean") return v;
+  if (typeof v === "object") {
+    const o = v as Record<string, unknown>;
+    if ("result" in o) return excelCellValue(o.result); // formula
+    if ("richText" in o && Array.isArray(o.richText)) {
+      return (o.richText as { text: string }[]).map((t) => t.text).join("");
+    }
+    if ("text" in o) return excelCellValue(o.text); // hyperlink
+    if ("error" in o) return null;
+  }
+  return String(v);
+}
+
+async function readExcel(file: File): Promise<{ sheet: string; grid: Grid }[]> {
+  const ExcelJS = (await import("exceljs")).default;
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(await file.arrayBuffer());
+  const sheets: { sheet: string; grid: Grid }[] = [];
+  wb.eachSheet((ws) => {
+    const grid: Grid = [];
+    ws.eachRow({ includeEmpty: true }, (row, rowNumber) => {
+      const values = row.values as unknown[]; // 1-based
+      const cells: Cell[] = [];
+      for (let i = 1; i < values.length; i++) cells.push(excelCellValue(values[i]));
+      grid[rowNumber - 1] = cells;
+    });
+    for (let i = 0; i < grid.length; i++) if (!grid[i]) grid[i] = [];
+    if (grid.length) sheets.push({ sheet: ws.name, grid });
+  });
+  return sheets;
+}
+
+function parseCsv(text: string): Grid {
+  const parsed = Papa.parse<string[]>(text.replace(/^﻿/, ""), { skipEmptyLines: false });
+  return parsed.data as Grid;
+}
+
+async function createTable(name: string, source: string, grid: Grid, taken: Set<string>): Promise<TableInfo | null> {
+  const { columns, rows, report } = cleanGrid(grid);
+  if (columns.length === 0) return null;
+
+  const tableName = uniqueName(toIdentifier(name, "data"), taken);
+  const csv = Papa.unparse({ fields: columns, data: rows.map((r) => r.map((v) => (v === null ? "" : v))) });
+  const db = await getDb();
+  const fileName = `${tableName}_${Date.now()}.csv`;
+  await db.registerFileText(fileName, csv);
+  await execute(
+    `CREATE OR REPLACE TABLE ${quoteIdent(tableName)} AS SELECT * FROM read_csv_auto('${fileName}', header = true, sample_size = -1, all_varchar = false)`,
+  );
+  const desc = await runQuery(`DESCRIBE ${quoteIdent(tableName)}`);
+  return {
+    name: tableName,
+    source,
+    rowCount: rows.length,
+    columns: desc.rows.map((r) => ({ name: String(r.column_name), type: String(r.column_type) })),
+    cleaning: report,
+  };
+}
+
+/** Loads an uploaded Excel or CSV file. Each Excel sheet becomes its own table. */
+export async function loadFile(file: File, taken: Set<string>): Promise<TableInfo[]> {
+  const base = file.name.replace(/\.[^.]+$/, "");
+  const lower = file.name.toLowerCase();
+  if (lower.endsWith(".xls")) {
+    throw new Error("Old .xls files are not supported. Open it in Excel and save as .xlsx, then upload again.");
+  }
+  if (lower.endsWith(".xlsx") || lower.endsWith(".xlsm")) {
+    const sheets = await readExcel(file);
+    const out: TableInfo[] = [];
+    for (const { sheet, grid } of sheets) {
+      const name = sheets.length > 1 ? `${base}_${sheet}` : base;
+      const t = await createTable(name, `${file.name} › ${sheet}`, grid, taken);
+      if (t) out.push(t);
+    }
+    return out;
+  }
+  if (lower.endsWith(".csv") || lower.endsWith(".txt") || lower.endsWith(".tsv")) {
+    const t = await createTable(base, file.name, parseCsv(await file.text()), taken);
+    return t ? [t] : [];
+  }
+  throw new Error("Please upload an Excel (.xlsx) or CSV file.");
+}
+
+/** Loads a Google Sheet tab that is shared as "Anyone with the link can view". */
+export async function loadGoogleSheet(url: string, taken: Set<string>): Promise<TableInfo[]> {
+  const res = await fetch(`/api/sheet?url=${encodeURIComponent(url)}`);
+  const body = await res.json();
+  if (!res.ok) throw new Error(body.error ?? "Could not read that Google Sheet.");
+  const t = await createTable(body.title || "google_sheet", "Google Sheet", parseCsv(body.csv), taken);
+  return t ? [t] : [];
+}
+
+export async function dropTable(name: string): Promise<void> {
+  await execute(`DROP TABLE IF EXISTS ${quoteIdent(name)}`);
+}

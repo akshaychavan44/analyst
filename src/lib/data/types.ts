@@ -1,0 +1,37 @@
+export type Cell = string | number | boolean | null;
+
+export interface ColumnInfo {
+  name: string;
+  type: string;
+}
+
+export interface TableInfo {
+  name: string;
+  source: string;
+  rowCount: number;
+  columns: ColumnInfo[];
+  cleaning: CleaningReport;
+}
+
+export interface CleaningReport {
+  rowsIn: number;
+  rowsOut: number;
+  emptyRowsRemoved: number;
+  emptyColumnsRemoved: number;
+  duplicateRowsRemoved: number;
+  renamedColumns: { from: string; to: string }[];
+  numbersFixed: number;
+  datesFixed: number;
+  blanksStandardized: number;
+}
+
+export interface QueryResult {
+  columns: ColumnInfo[];
+  rows: Record<string, Cell>[];
+}
+
+export interface ChartSpec {
+  type: "bar" | "line" | "pie" | "none";
+  x: string | null;
+  y: string[];
+}
