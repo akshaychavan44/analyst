@@ -1,7 +1,7 @@
 import { generateText, Output } from "ai";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
-import { getModel } from "@/lib/ai";
+import { getModel, isModelUnavailable, modelCandidates } from "@/lib/ai";
 import { currentUserId } from "@/lib/supabase/server";
 
 const cell = z.union([z.string(), z.number(), z.boolean(), z.null()]);
@@ -14,7 +14,7 @@ const requestSchema = z.object({
         name: z.string().max(200),
         rowCount: z.number(),
         columns: z.array(z.object({ name: z.string().max(200), type: z.string().max(100) })).max(300),
-        sample: z.array(z.record(z.string(), cell)).max(5),
+        sample: z.array(z.record(z.string(), cell)).max(30),
       }),
     )
     .min(1)
@@ -25,8 +25,13 @@ const requestSchema = z.object({
 });
 
 const answerSchema = z.object({
-  sql: z.string().describe("One DuckDB SELECT (or WITH ... SELECT) query that answers the question."),
-  explanation: z.string().describe("One or two plain-English sentences on what the result shows, for a non-technical manager."),
+  kind: z
+    .enum(["query", "text"])
+    .describe('"query" when the answer needs numbers or rows from the data; "text" when it can be answered from the table descriptions alone (e.g. "what is this file about", "what columns are there").'),
+  sql: z.string().describe('For "query": one DuckDB SELECT (or WITH ... SELECT) query that answers the question. For "text": an empty string.'),
+  explanation: z
+    .string()
+    .describe('For "query": one or two plain-English sentences on what the result shows. For "text": the full answer in simple language (a short paragraph or bullet points).'),
   title: z.string().describe("A short report title, under 8 words."),
   chart: z.object({
     type: z.enum(["bar", "line", "pie", "none"]),
@@ -35,8 +40,12 @@ const answerSchema = z.object({
   }),
 });
 
-const SYSTEM = `You are an expert MIS analyst who writes DuckDB SQL.
-Rules:
+const SYSTEM = `You are an expert MIS analyst who writes DuckDB SQL for a non-technical manager.
+The user has uploaded spreadsheets; each sheet is a table. Some sheets may be notes, data dictionaries or
+question lists rather than data: use them to understand the data, and query the real data tables.
+If the question is about the data itself (what it contains, what columns mean), answer with kind "text".
+Otherwise answer with kind "query".
+SQL rules:
 - Write exactly one read-only query: SELECT or WITH ... SELECT. Never modify data.
 - Only use the tables and columns given. Quote identifiers with double quotes if needed.
 - Use readable column aliases in snake_case (e.g. total_sales, month).
@@ -71,29 +80,51 @@ export async function POST(request: NextRequest) {
     prompt += `\n\nYour previous SQL failed. Fix it.\nSQL: ${previous.sql}\nError: ${previous.error}`;
   }
 
-  try {
-    const { output } = await generateText({
-      model: getModel(),
-      system: SYSTEM,
-      prompt,
-      output: Output.object({ schema: answerSchema }),
-    });
-    return NextResponse.json(output);
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    if (message === "MISSING_AI_KEY") {
-      return NextResponse.json(
-        { error: "The AI key is not set up yet. Add GOOGLE_GENERATIVE_AI_API_KEY (see README)." },
-        { status: 500 },
-      );
+  let lastError: unknown = null;
+  for (const modelName of modelCandidates()) {
+    try {
+      const { output } = await generateText({
+        model: getModel(modelName),
+        system: SYSTEM,
+        prompt,
+        output: Output.object({ schema: answerSchema }),
+      });
+      return NextResponse.json({ ...output, sql: output.kind === "text" ? "" : output.sql });
+    } catch (err) {
+      lastError = err;
+      if (isModelUnavailable(err)) {
+        console.warn(`model ${modelName} unavailable, trying next`, (err as Error).message);
+        continue;
+      }
+      break;
     }
-    if (/quota|rate|429|exhausted/i.test(message)) {
-      return NextResponse.json(
-        { error: "The free AI limit was reached for now. Wait a minute and try again." },
-        { status: 429 },
-      );
-    }
-    console.error("ask failed", err);
-    return NextResponse.json({ error: "The AI could not answer that. Try rephrasing the question." }, { status: 500 });
   }
+
+  console.error("ask failed", lastError);
+  return NextResponse.json(explainError(lastError), { status: 502 });
+}
+
+/** Turns an AI error into a plain-English message that says what actually went wrong. */
+function explainError(err: unknown): { error: string } {
+  const e = err as { message?: string; statusCode?: number };
+  const message = e?.message ?? String(err);
+  if (message === "MISSING_AI_KEY") {
+    return { error: "The AI key is not set up. Add GOOGLE_GENERATIVE_AI_API_KEY in Vercel → Settings → Environment Variables, then redeploy." };
+  }
+  if (e?.statusCode === 400 && /api key/i.test(message)) {
+    return { error: "The Gemini API key was rejected. Check GOOGLE_GENERATIVE_AI_API_KEY in Vercel and redeploy." };
+  }
+  if (e?.statusCode === 403) {
+    return { error: "Google refused the request (permission denied). Check that the Gemini API key is valid and enabled." };
+  }
+  if (e?.statusCode === 429 || /quota|rate limit|exhausted/i.test(message)) {
+    return { error: "The free Gemini limit was reached for now. Wait a minute and try again." };
+  }
+  if (isModelUnavailable(err)) {
+    return { error: "None of the Gemini models are available to this key right now. Set GEMINI_MODEL in Vercel to a current model name." };
+  }
+  if (/schema|parse|no object generated|json/i.test(message)) {
+    return { error: "The AI gave an unclear answer. Please try asking again, a bit more specifically." };
+  }
+  return { error: `The AI service returned an error: ${message.slice(0, 200)}` };
 }

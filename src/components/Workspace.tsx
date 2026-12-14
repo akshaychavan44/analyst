@@ -82,7 +82,8 @@ export function Workspace({ email }: { email: string | null }) {
           name: t.name,
           rowCount: t.rowCount,
           columns: t.columns,
-          sample: (await runQuery(`SELECT * FROM ${quoteIdent(t.name)} LIMIT 3`)).rows,
+          // Small sheets (notes, data dictionaries) are sent whole so the AI understands them.
+          sample: (await runQuery(`SELECT * FROM ${quoteIdent(t.name)} LIMIT ${t.rowCount <= 30 && t.columns.length <= 8 ? 30 : 3}`)).rows,
         })),
       ),
     };
@@ -93,7 +94,7 @@ export function Workspace({ email }: { email: string | null }) {
     });
     const body = await res.json();
     if (!res.ok) throw new Error(body.error ?? "The AI request failed.");
-    return body as { sql: string; explanation: string; title: string; chart: ChartSpec };
+    return body as { kind: "query" | "text"; sql: string; explanation: string; title: string; chart: ChartSpec };
   }
 
   async function execSafely(sql: string): Promise<{ result: QueryResult | null; error: string | null }> {
@@ -111,6 +112,11 @@ export function Workspace({ email }: { email: string | null }) {
     setAsking(true);
     try {
       let ai = await callAi(q);
+      if (ai.kind === "text" || !ai.sql.trim()) {
+        setAnswers((prev) => [{ question: q, ...ai, sql: "", chart: { type: "none", x: null, y: [] }, result: null, error: null }, ...prev]);
+        setQuestion("");
+        return;
+      }
       let run = await execSafely(ai.sql);
       if (run.error) {
         // One automatic retry: show the AI its error and let it fix the SQL.
@@ -275,7 +281,7 @@ export function Workspace({ email }: { email: string | null }) {
 
           {tables.length === 0 && !busy && (
             <div className="text-zinc-500 text-sm border border-dashed border-zinc-300 rounded-lg p-8 text-center">
-              Your files stay on this computer. Only column names and 3 sample rows per table are sent to the AI to write the query.
+              Your files stay on this computer. Only column names and a few sample rows per table are sent to the AI to write the query.
             </div>
           )}
         </main>
@@ -304,7 +310,7 @@ function AnswerCard({
       <div>
         <p className="text-xs text-zinc-500">You asked: {answer.question}</p>
         <h3 className="text-lg font-semibold">{answer.title}</h3>
-        {answer.explanation && <p className="text-sm text-zinc-600">{answer.explanation}</p>}
+        {answer.explanation && <p className="text-sm text-zinc-600 whitespace-pre-line">{answer.explanation}</p>}
       </div>
 
       {answer.error && <p className="text-sm text-red-600 bg-red-50 rounded-md p-3">{answer.error}</p>}
