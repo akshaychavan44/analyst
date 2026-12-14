@@ -16,7 +16,7 @@ Everything runs on free plans with no credit card: Vercel Hobby, Supabase Free, 
 
 ## Phase 1 (this version)
 
-Email sign-in link · Excel/CSV upload (each Excel sheet becomes a table) · Google Sheet link · auto-clean + preview ·
+Email + password sign-in · Excel/CSV upload (each Excel sheet becomes a table) · Google Sheet link · auto-clean + preview ·
 plain-English questions · table, chart and SQL · download as Excel.
 
 ## Phase 2 (next)
@@ -28,7 +28,8 @@ Saved reports (Supabase database) · scheduled email reports · dashboard · sim
 1. **Gemini key:** go to https://aistudio.google.com/apikey and create a key. Put it in `.env.local` for local runs
    and in Vercel → *Settings → Environment Variables* as `GOOGLE_GENERATIVE_AI_API_KEY`. Never commit it.
 2. **Supabase:** already connected; the public URL and publishable key live in `src/lib/supabase/config.ts`.
-   Sign-in uses Supabase's email link ("magic link"), which works with default settings.
+   Sign-in uses email + password (with an email sign-in link as backup). To avoid the free email limit, turn off
+   *Confirm email* in Supabase → *Authentication → Sign In / Providers → Email*.
 3. **After deploying:** in Supabase → *Authentication → URL Configuration*, set *Site URL* to your Vercel address
    (e.g. `https://your-app.vercel.app`) and add `https://your-app.vercel.app/**` and `http://localhost:3000/**`
    to *Redirect URLs*, so the email link brings people back to the app.
