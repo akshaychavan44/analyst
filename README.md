@@ -16,7 +16,7 @@ Everything runs on free plans with no credit card: Vercel Hobby, Supabase Free, 
 
 ## Phase 1 (this version)
 
-Google sign-in · Excel/CSV upload (each Excel sheet becomes a table) · Google Sheet link · auto-clean + preview ·
+Email sign-in link · Excel/CSV upload (each Excel sheet becomes a table) · Google Sheet link · auto-clean + preview ·
 plain-English questions · table, chart and SQL · download as Excel.
 
 ## Phase 2 (next)
@@ -25,21 +25,22 @@ Saved reports (Supabase database) · scheduled email reports · dashboard · sim
 
 ## Setup (all free)
 
-1. **Gemini key:** go to https://aistudio.google.com/apikey and create a key.
-2. **Supabase project:** done. Its URL and publishable key are built into `src/lib/supabase/config.ts`.
-3. **Google sign-in:** in Google Cloud Console create an OAuth client (Web application) and add
-   `https://<your-project>.supabase.co/auth/v1/callback` as an authorized redirect URI. Paste its client ID and
-   secret in Supabase → *Authentication → Sign In / Providers → Google*. In Supabase → *Authentication → URL
-   Configuration*, add your site URL (e.g. `https://your-app.vercel.app`) and `http://localhost:3000`.
-4. Put the Gemini key in `.env.local` for local runs, and in Vercel → *Settings → Environment Variables* as
-   `GOOGLE_GENERATIVE_AI_API_KEY`. Never commit it.
+1. **Gemini key:** go to https://aistudio.google.com/apikey and create a key. Put it in `.env.local` for local runs
+   and in Vercel → *Settings → Environment Variables* as `GOOGLE_GENERATIVE_AI_API_KEY`. Never commit it.
+2. **Supabase:** already connected; the public URL and publishable key live in `src/lib/supabase/config.ts`.
+   Sign-in uses Supabase's email link ("magic link"), which works with default settings.
+3. **After deploying:** in Supabase → *Authentication → URL Configuration*, set *Site URL* to your Vercel address
+   (e.g. `https://your-app.vercel.app`) and add `https://your-app.vercel.app/**` and `http://localhost:3000/**`
+   to *Redirect URLs*, so the email link brings people back to the app.
+
+Note: Supabase's free built-in email sender allows only a few sign-in emails per hour. That's fine for a small team.
 
 ```bash
 npm install
 npm run dev
 ```
 
-To try it locally before Google sign-in is set up, add `NEXT_PUBLIC_AUTH_BYPASS=1` to `.env.local`.
+To try it locally without signing in, add `NEXT_PUBLIC_AUTH_BYPASS=1` to `.env.local`.
 Production always requires sign-in.
 
 ## Switching the AI model
