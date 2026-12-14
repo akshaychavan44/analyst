@@ -6,7 +6,10 @@ import { ResultChart, resolveChart } from "./ResultChart";
 import { downloadExcel } from "@/lib/data/export";
 import { dropTable, loadFile, loadGoogleSheet } from "@/lib/data/load";
 import { quoteIdent, runQuery } from "@/lib/data/duckdb";
+import { checkReadOnly } from "@/lib/data/sql-guard";
 import type { ChartSpec, QueryResult, TableInfo } from "@/lib/data/types";
+import { AppHeader } from "./AppHeader";
+import { SaveReportPanel } from "./SaveReportPanel";
 
 interface Answer {
   question: string;
@@ -24,17 +27,6 @@ const EXAMPLES = [
   "How many records are there per status?",
   "Find duplicate phone numbers",
 ];
-
-/** Allows only one read-only query, so the AI can never change the loaded data. */
-function checkReadOnly(sql: string): string | null {
-  const body = sql.trim().replace(/;\s*$/, "");
-  if (!/^(select|with)\b/i.test(body)) return "Only SELECT queries are allowed.";
-  if (body.includes(";")) return "Only one query at a time is allowed.";
-  if (/\b(insert|update|delete|drop|alter|create|attach|copy|install|load|pragma|export)\b/i.test(body.replace(/'[^']*'/g, ""))) {
-    return "This query tries to change data, which is not allowed.";
-  }
-  return null;
-}
 
 export function Workspace({ email }: { email: string | null }) {
   const [tables, setTables] = useState<TableInfo[]>([]);
@@ -149,15 +141,7 @@ export function Workspace({ email }: { email: string | null }) {
 
   return (
     <div className="flex-1 flex flex-col">
-      <header className="flex items-center justify-between px-6 py-3 border-b border-zinc-200 bg-white">
-        <div className="font-semibold text-lg">📊 Analyst</div>
-        <div className="flex items-center gap-4 text-sm text-zinc-600">
-          {email && <span>{email}</span>}
-          <form action="/auth/signout" method="post">
-            <button className="underline hover:text-zinc-900">Sign out</button>
-          </form>
-        </div>
-      </header>
+      <AppHeader email={email} active="workspace" />
 
       <div className="flex-1 grid lg:grid-cols-[340px_1fr]">
         {/* Data sources */}
@@ -277,7 +261,7 @@ export function Workspace({ email }: { email: string | null }) {
           </section>
 
           {answers.map((a, i) => (
-            <AnswerCard key={answers.length - i} answer={a} onRerun={(sql) => rerun(i, sql)} />
+            <AnswerCard key={answers.length - i} answer={a} tables={tables} email={email} onRerun={(sql) => rerun(i, sql)} />
           ))}
 
           {preview && (
@@ -300,9 +284,20 @@ export function Workspace({ email }: { email: string | null }) {
   );
 }
 
-function AnswerCard({ answer, onRerun }: { answer: Answer; onRerun: (sql: string) => void }) {
+function AnswerCard({
+  answer,
+  tables,
+  email,
+  onRerun,
+}: {
+  answer: Answer;
+  tables: TableInfo[];
+  email: string | null;
+  onRerun: (sql: string) => void;
+}) {
   const [sql, setSql] = useState(answer.sql);
   const [showSql, setShowSql] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   return (
     <section className="rounded-xl border border-zinc-200 bg-white p-5 space-y-4 shadow-sm">
@@ -327,12 +322,26 @@ function AnswerCard({ answer, onRerun }: { answer: Answer; onRerun: (sql: string
             ⬇ Download Excel
           </button>
         )}
+        {answer.result && !saving && (
+          <button onClick={() => setSaving(true)} className="rounded-md bg-blue-600 text-white text-sm px-3 py-1.5">
+            💾 Save as report
+          </button>
+        )}
         {answer.sql && (
           <button onClick={() => setShowSql((s) => !s)} className="rounded-md border border-zinc-300 text-sm px-3 py-1.5">
             {showSql ? "Hide SQL" : "Show SQL"}
           </button>
         )}
       </div>
+
+      {saving && answer.result && (
+        <SaveReportPanel
+          answer={{ ...answer, result: answer.result }}
+          tables={tables}
+          email={email}
+          onClose={() => setSaving(false)}
+        />
+      )}
 
       {showSql && (
         <div className="space-y-2">

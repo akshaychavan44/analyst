@@ -19,9 +19,20 @@ Everything runs on free plans with no credit card: Vercel Hobby, Supabase Free, 
 Email + password sign-in · Excel/CSV upload (each Excel sheet becomes a table) · Google Sheet link · auto-clean + preview ·
 plain-English questions · table, chart and SQL · download as Excel.
 
-## Phase 2 (next)
+## Phase 2: reports, dashboard, schedules, alerts
 
-Saved reports (Supabase database) · scheduled email reports · dashboard · simple alerts.
+- **Save as report:** any answer can be saved. Saving keeps the question, its SQL and a private copy of the tables it
+  uses (Supabase Storage, bucket `datasets`, created automatically). Google Sheet tables are re-read live every run.
+- **Dashboard** (`/dashboard`): every saved report as a live chart/table, re-run on the latest data. Download as
+  Excel or PDF, email now, upload a new version of an Excel/CSV table and all reports using it update.
+- **Schedules:** daily, weekly (pick the day) or monthly (pick the date). One Vercel cron job runs at 02:30 UTC
+  (about 8 AM India time, Vercel Hobby allows one run a day) and emails every report that is due, with Excel and/or PDF.
+- **Alerts:** "email me if the latest *sales* drops by 20%" (last row vs the row before), or "the total of … goes
+  below/above …". Checked every morning by the same cron job.
+- Reports re-run on the server with native DuckDB (`@duckdb/node-api`), so results match the browser. File and
+  network access is switched off before a saved query runs.
+- Tables (`datasets`, `reports`, `alerts`) are created automatically on first use through `POSTGRES_URL`, which the
+  Supabase–Vercel integration already set. Row-level security is on and only the server reads them.
 
 ## Setup (all free)
 
@@ -33,6 +44,12 @@ Saved reports (Supabase database) · scheduled email reports · dashboard · sim
 3. **After deploying:** in Supabase → *Authentication → URL Configuration*, set *Site URL* to your Vercel address
    (e.g. `https://your-app.vercel.app`) and add `https://your-app.vercel.app/**` and `http://localhost:3000/**`
    to *Redirect URLs*, so the email link brings people back to the app.
+
+4. **Email (free, no domain needed):** reports are sent from a Gmail account using a Google *app password*
+   (Google Account → Security → 2-Step Verification on → App passwords). Add `GMAIL_USER` (the Gmail address) and
+   `GMAIL_APP_PASSWORD` (the 16-letter code) in Vercel → Settings → Environment Variables, then redeploy.
+   Gmail allows about 500 emails a day. Any other SMTP works with `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`.
+5. **Scheduled runs:** `CRON_SECRET` must be set in Vercel (any long random text) so only Vercel can start the daily job.
 
 Note: Supabase's free built-in email sender allows only a few sign-in emails per hour. That's fine for a small team.
 

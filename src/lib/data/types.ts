@@ -8,6 +8,8 @@ export interface ColumnInfo {
 export interface TableInfo {
   name: string;
   source: string;
+  /** Set when the table came from a Google Sheet link, so saved reports can re-read it live. */
+  sheetUrl?: string;
   rowCount: number;
   columns: ColumnInfo[];
   cleaning: CleaningReport;

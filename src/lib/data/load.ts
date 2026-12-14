@@ -102,7 +102,7 @@ export async function loadGoogleSheet(url: string, taken: Set<string>): Promise<
   const body = await res.json();
   if (!res.ok) throw new Error(body.error ?? "Could not read that Google Sheet.");
   const t = await createTable(body.title || "google_sheet", "Google Sheet", parseCsv(body.csv), taken);
-  return t ? [t] : [];
+  return t ? [{ ...t, sheetUrl: url.trim() }] : [];
 }
 
 export async function dropTable(name: string): Promise<void> {

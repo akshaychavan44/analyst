@@ -1,0 +1,30 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { z } from "zod";
+import { withUser } from "@/lib/server/api";
+import { db } from "@/lib/server/db";
+import { datasetPath, signedUpload } from "@/lib/server/storage";
+
+const schema = z.object({
+  name: z.string().regex(/^[a-z_][a-z0-9_]{0,99}$/),
+  source: z.string().max(300),
+  sheetUrl: z.string().url().max(2000).nullable(),
+  rowCount: z.number().int().min(0),
+  columns: z.array(z.object({ name: z.string().max(200), type: z.string().max(100) })).max(300),
+});
+
+/** Records a table for saved reports and returns a one-time link to upload its data. */
+export const POST = withUser(async (user, request: NextRequest) => {
+  const parsed = schema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return NextResponse.json({ error: "Invalid table details." }, { status: 400 });
+  const d = parsed.data;
+  const path = datasetPath(user.id, d.name);
+  const upload = await signedUpload(path);
+  const sql = await db();
+  await sql`
+    insert into datasets (user_id, name, source, sheet_url, storage_path, row_count, columns, updated_at)
+    values (${user.id}, ${d.name}, ${d.source}, ${d.sheetUrl}, ${path}, ${d.rowCount}, ${sql.json(d.columns)}, now())
+    on conflict (user_id, name) do update set
+      source = excluded.source, sheet_url = excluded.sheet_url, storage_path = excluded.storage_path,
+      row_count = excluded.row_count, columns = excluded.columns, updated_at = now()`;
+  return NextResponse.json(upload);
+});

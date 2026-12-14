@@ -1,29 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { SHEET_MAX_BYTES as MAX_BYTES, sheetExportUrl as exportUrl } from "@/lib/data/sheet-url";
 import { currentUserId } from "@/lib/supabase/server";
-
-const MAX_BYTES = 4 * 1024 * 1024; // Vercel's free plan caps responses near 4.5 MB.
-
-function exportUrl(input: string): string | null {
-  let url: URL;
-  try {
-    url = new URL(input.trim());
-  } catch {
-    return null;
-  }
-  if (url.hostname !== "docs.google.com") return null;
-  const gid = url.searchParams.get("gid") ?? url.hash.match(/gid=(\d+)/)?.[1] ?? "0";
-  if (!/^\d+$/.test(gid)) return null;
-
-  const published = url.pathname.match(/^\/spreadsheets\/d\/e\/([\w-]+)/);
-  if (published) {
-    return `https://docs.google.com/spreadsheets/d/e/${published[1]}/pub?output=csv&gid=${gid}`;
-  }
-  const normal = url.pathname.match(/^\/spreadsheets\/d\/([\w-]+)/);
-  if (normal) {
-    return `https://docs.google.com/spreadsheets/d/${normal[1]}/export?format=csv&gid=${gid}`;
-  }
-  return null;
-}
 
 export async function GET(request: NextRequest) {
   if (!(await currentUserId())) {

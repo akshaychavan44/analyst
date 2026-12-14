@@ -30,3 +30,14 @@ export async function currentUserId(): Promise<string | null> {
   const { data } = await supabase.auth.getClaims();
   return (data?.claims?.sub as string | undefined) ?? null;
 }
+
+/** The signed-in user's id and email, or null. */
+export async function currentUser(): Promise<{ id: string; email: string | null } | null> {
+  if (authBypass) return { id: "00000000-0000-0000-0000-000000000001", email: process.env.DEV_EMAIL ?? null };
+  if (!supabaseConfigured) return null;
+  const supabase = await createClient();
+  const { data } = await supabase.auth.getClaims();
+  const id = data?.claims?.sub as string | undefined;
+  if (!id) return null;
+  return { id, email: (data?.claims?.email as string | undefined) ?? null };
+}
