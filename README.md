@@ -8,7 +8,7 @@ Everything runs on free plans with no credit card: Vercel Hobby, Supabase Free, 
 ## How it works
 
 - **Your data stays in your browser.** Files are read and queried on your own computer with DuckDB.
-  Only column names and 3 sample rows per table go to the AI so it can write the SQL.
+  Only column names and a few sample rows per table (whole sheet if it is tiny, like a data dictionary) go to the AI so it can write the SQL.
 - **Auto-clean** on every upload: trims text, blanks out `NA`/`-`, fixes numbers like `₹1,20,000` and `(500)`,
   turns `DD/MM/YYYY` into real dates, drops empty rows/columns and exact duplicate rows, and tidies column names.
 - **Ask → SQL → table + chart.** If the AI's SQL fails, it automatically gets one chance to fix it.
@@ -46,5 +46,5 @@ Production always requires sign-in.
 
 ## Switching the AI model
 
-All model choice lives in `src/lib/ai.ts`. Set `GEMINI_MODEL` to change the Gemini model, or edit that file to use
+All model choice lives in `src/lib/ai.ts`. Set `GEMINI_MODEL` to pick a Gemini model (default: `gemini-3.5-flash-lite`, with automatic fallbacks if Google retires it), or edit that file to use
 another provider supported by the Vercel AI SDK.
