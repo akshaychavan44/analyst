@@ -1,3 +1,5 @@
+import type { QualityReport } from "./quality";
+
 export type Cell = string | number | boolean | null;
 
 export interface ColumnInfo {
@@ -13,6 +15,8 @@ export interface TableInfo {
   rowCount: number;
   columns: ColumnInfo[];
   cleaning: CleaningReport;
+  /** Data check (discrepancy report) made when the file was loaded. */
+  quality?: QualityReport;
 }
 
 export interface CleaningReport {

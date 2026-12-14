@@ -10,9 +10,11 @@ import {
   Download,
   Eye,
   FileSpreadsheet,
+  LayoutTemplate,
   Link2,
   LoaderCircle,
   Plus,
+  ShieldCheck,
   Sparkles,
   Table2,
   TriangleAlert,
@@ -22,13 +24,15 @@ import {
 import { DataTable } from "./DataTable";
 import { ResultChart, resolveChart } from "./ResultChart";
 import { downloadExcel } from "@/lib/data/export";
-import { dropTable, loadFile, loadGoogleSheet } from "@/lib/data/load";
+import { checkTable, dropTable, loadFile, loadGoogleSheet } from "@/lib/data/load";
 import { quoteIdent, runQuery } from "@/lib/data/duckdb";
 import { forgetTable, loadAnswers, rememberTable, restoreTables, saveAnswers } from "@/lib/data/session";
 import { checkReadOnly } from "@/lib/data/sql-guard";
 import type { ChartSpec, QueryResult, TableInfo } from "@/lib/data/types";
 import { AppHeader } from "./AppHeader";
 import { SaveReportPanel } from "./SaveReportPanel";
+import { QualityPanel } from "./QualityPanel";
+import { FormatPicker, type ReportFormat } from "./FormatPicker";
 
 interface Answer {
   id: string;
@@ -39,6 +43,8 @@ interface Answer {
   chart: ChartSpec;
   result: QueryResult | null;
   error: string | null;
+  /** Notes from the report format this answer was built from. */
+  notes?: string;
 }
 
 const EXAMPLES = [
@@ -71,6 +77,9 @@ export function Workspace({ email }: { email: string | null }) {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [sheetUrl, setSheetUrl] = useState("");
   const [preview, setPreview] = useState<{ table: string; result: QueryResult } | null>(null);
+  const [checkOpen, setCheckOpen] = useState<string | null>(null);
+  const [formatsOpen, setFormatsOpen] = useState(false);
+  const [formatHighlight, setFormatHighlight] = useState<string | null>(null);
   const [question, setQuestion] = useState("");
   const [answers, setAnswers] = useState<Answer[]>([]);
   const [asking, setAsking] = useState(false);
@@ -88,6 +97,13 @@ export function Workspace({ email }: { email: string | null }) {
       setTables((prev) => [...saved.filter((t) => !prev.some((p) => p.name === t.name)), ...prev]);
       setAnswers((prev) => (prev.length ? prev : oldAnswers));
       setRestoring(false);
+      // Opened from the dashboard's "Use as format": show the format list with that report picked out.
+      const formatId = new URLSearchParams(window.location.search).get("format");
+      if (formatId) {
+        setFormatHighlight(formatId);
+        setFormatsOpen(true);
+        window.history.replaceState(null, "", "/workspace");
+      }
     })();
     return () => {
       live = false;
@@ -105,6 +121,9 @@ export function Workspace({ email }: { email: string | null }) {
       const added = await load();
       if (added.length === 0) throw new Error("No data found in that file.");
       setTables((prev) => [...prev, ...added]);
+      // Show the data check straight away when something needs a look.
+      const flagged = added.find((t) => t.quality && t.quality.issues.length > 0);
+      if (flagged) setCheckOpen(flagged.name);
       for (const t of added) await rememberTable(t);
       return true;
     } catch (e) {
@@ -128,6 +147,16 @@ export function Workspace({ email }: { email: string | null }) {
     setPreview({ table: name, result });
   }
 
+  async function toggleCheck(t: TableInfo) {
+    if (checkOpen === t.name) return setCheckOpen(null);
+    if (!t.quality) {
+      const checked = await checkTable(t);
+      setTables((prev) => prev.map((p) => (p.name === t.name ? checked : p)));
+      await rememberTable(checked);
+    }
+    setCheckOpen(t.name);
+  }
+
   async function removeTable(name: string) {
     await dropTable(name);
     await forgetTable(name);
@@ -136,10 +165,11 @@ export function Workspace({ email }: { email: string | null }) {
     if (preview?.table === name) setPreview(null);
   }
 
-  async function callAi(q: string, previous?: { sql: string; error: string }) {
+  async function callAi(q: string, previous?: { sql: string; error: string }, format?: ReportFormat) {
     const payload = {
       question: q,
       previous,
+      template: format ? { title: format.title, sql: format.sql, notes: format.notes } : undefined,
       tables: await Promise.all(
         tables.map(async (t) => ({
           name: t.name,
@@ -170,14 +200,19 @@ export function Workspace({ email }: { email: string | null }) {
     }
   }
 
-  async function ask(q: string) {
+  async function ask(q: string, format?: ReportFormat) {
     if (!q.trim() || tables.length === 0 || asking) return;
+    setFormatsOpen(false);
     setAsking(true);
     setQuestion("");
     setTimeout(() => bottom.current?.scrollIntoView({ behavior: "smooth" }), 50);
-    const add = (a: Omit<Answer, "id">) => setAnswers((prev) => [...prev, { id: newId(), ...a }]);
+    const add = (a: Omit<Answer, "id">) =>
+      setAnswers((prev) => [
+        ...prev,
+        { id: newId(), ...a, ...(format && { notes: format.notes, title: format.saved ? format.title : a.title }) },
+      ]);
     try {
-      let ai = await callAi(q);
+      let ai = await callAi(q, undefined, format);
       if (ai.kind === "text" || !ai.sql.trim()) {
         add({ question: q, ...ai, sql: "", chart: { type: "none", x: null, y: [] }, result: null, error: null });
         return;
@@ -185,7 +220,7 @@ export function Workspace({ email }: { email: string | null }) {
       let run = await execSafely(ai.sql);
       if (run.error) {
         // One automatic retry: show the AI its error and let it fix the SQL.
-        ai = await callAi(q, { sql: ai.sql, error: run.error });
+        ai = await callAi(q, { sql: ai.sql, error: run.error }, format);
         run = await execSafely(ai.sql);
       }
       const chart = run.result ? resolveChart(ai.chart, run.result) : ai.chart;
@@ -333,11 +368,26 @@ export function Workspace({ email }: { email: string | null }) {
                         </span>
                         <div className="min-w-0 flex-1">
                           <div className="font-mono text-sm font-medium truncate">{t.name}</div>
-                          <div className="text-xs text-zinc-500 truncate">
+                          <div className="text-xs text-zinc-500 leading-snug">
                             {t.rowCount.toLocaleString()} rows · {t.columns.length} columns
                             {notes.length > 0 && <span className="text-emerald-700"> · auto-cleaned</span>}
+                            {t.quality &&
+                              (t.quality.issues.length > 0 ? (
+                                <span className="text-amber-700">
+                                  {" "}· {t.quality.issues.length} problem{t.quality.issues.length > 1 ? "s" : ""} found
+                                </span>
+                              ) : (
+                                <span className="text-emerald-700"> · data check passed</span>
+                              ))}
                           </div>
                         </div>
+                        <button
+                          onClick={() => toggleCheck(t)}
+                          title="Data check"
+                          className={`grid place-items-center size-8 rounded-lg hover:bg-zinc-100 ${checkOpen === t.name ? "text-indigo-600" : t.quality?.issues.length ? "text-amber-600" : "text-zinc-500"}`}
+                        >
+                          <ShieldCheck className="size-4" />
+                        </button>
                         <button
                           onClick={() => togglePreview(t.name)}
                           title="Preview"
@@ -353,6 +403,11 @@ export function Workspace({ email }: { email: string | null }) {
                           <X className="size-4" />
                         </button>
                       </div>
+                      {checkOpen === t.name && t.quality && (
+                        <div className="mt-2">
+                          <QualityPanel table={t} report={t.quality} />
+                        </div>
+                      )}
                       {preview?.table === t.name && (
                         <div className="mt-2 space-y-2">
                           {notes.length > 0 && (
@@ -375,6 +430,17 @@ export function Workspace({ email }: { email: string | null }) {
           </div>
         </section>
 
+        {formatsOpen && (
+          <FormatPicker
+            highlight={formatHighlight}
+            onClose={() => setFormatsOpen(false)}
+            onPick={(f) => {
+              if (!ready) return setLoadError("Add your data first, then pick a format.");
+              ask(f.saved ? `Use the format “${f.title}”: ${f.question}` : f.question, f);
+            }}
+          />
+        )}
+
         {/* Answers, oldest first like a chat */}
         {answers.length === 0 && ready && !asking && (
           <div className="text-center py-6">
@@ -384,6 +450,12 @@ export function Workspace({ email }: { email: string | null }) {
             <p className="font-medium">Ask anything about your data</p>
             <p className="text-sm text-zinc-500">Type a question below, in plain English. Try one of these:</p>
             <div className="flex flex-wrap justify-center gap-2 mt-3">
+              <button
+                onClick={() => setFormatsOpen(true)}
+                className="inline-flex items-center gap-1 text-xs rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-indigo-700 hover:border-indigo-300"
+              >
+                <LayoutTemplate className="size-3.5" /> Use a report format
+              </button>
               {EXAMPLES.map((ex) => (
                 <button
                   key={ex}
@@ -436,6 +508,16 @@ export function Workspace({ email }: { email: string | null }) {
             ask(question);
           }}
         >
+          <button
+            type="button"
+            onClick={() => setFormatsOpen((o) => !o)}
+            disabled={!ready}
+            title="Report formats"
+            aria-label="Report formats"
+            className={`grid place-items-center size-10 shrink-0 rounded-xl hover:bg-zinc-100 disabled:text-zinc-300 ${formatsOpen ? "text-indigo-600" : "text-zinc-500"}`}
+          >
+            <LayoutTemplate className="size-5" />
+          </button>
           <textarea
             value={question}
             onChange={(e) => setQuestion(e.target.value)}

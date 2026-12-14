@@ -8,6 +8,7 @@ export interface ReportSettings {
   schedule_day: number;
   format: FileFormat;
   recipients: string[];
+  notes: string;
 }
 
 const input = "w-full rounded-lg border border-zinc-200 px-2 py-1.5 text-sm bg-white";
@@ -37,6 +38,19 @@ export function ReportSettingsForm({
       <label className="sm:col-span-2 space-y-1">
         <span className="font-medium">Report name</span>
         <input className={input} value={value.title} onChange={(e) => set({ title: e.target.value })} maxLength={200} />
+      </label>
+
+      <label className="sm:col-span-2 space-y-1">
+        <span className="font-medium">Notes / documentation</span>
+        <textarea
+          className={`${input} leading-5`}
+          rows={4}
+          maxLength={5000}
+          value={value.notes}
+          onChange={(e) => set({ notes: e.target.value })}
+          placeholder="What this report is for, who reads it, where the data comes from, how the numbers are worked out…"
+        />
+        <span className="text-xs text-zinc-500">Shown on the dashboard and added to the Excel, PDF and email.</span>
       </label>
 
       <label className="space-y-1">

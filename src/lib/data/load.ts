@@ -3,6 +3,7 @@
 import Papa from "papaparse";
 import { cleanGrid, toIdentifier, uniqueName } from "./clean";
 import { execute, getDb, quoteIdent, runQuery } from "./duckdb";
+import { checkQuality } from "./quality";
 import type { Cell, TableInfo } from "./types";
 
 type Grid = Cell[][];
@@ -51,7 +52,7 @@ function parseCsv(text: string): Grid {
 }
 
 async function createTable(name: string, source: string, grid: Grid, taken: Set<string>): Promise<TableInfo | null> {
-  const { columns, rows, report } = cleanGrid(grid);
+  const { columns, rows, report, sourceRows, duplicates } = cleanGrid(grid);
   if (columns.length === 0) return null;
 
   const tableName = uniqueName(toIdentifier(name, "data"), taken);
@@ -69,7 +70,15 @@ async function createTable(name: string, source: string, grid: Grid, taken: Set<
     rowCount: rows.length,
     columns: desc.rows.map((r) => ({ name: String(r.column_name), type: String(r.column_type) })),
     cleaning: report,
+    quality: checkQuality(columns, rows, { sourceRows, duplicates }),
   };
+}
+
+/** Runs the data check on a table already in the browser (for tables loaded before the check existed). */
+export async function checkTable(t: TableInfo): Promise<TableInfo> {
+  const res = await runQuery(`SELECT * FROM ${quoteIdent(t.name)}`);
+  const cols = res.columns.map((c) => c.name);
+  return { ...t, quality: checkQuality(cols, res.rows.map((r) => cols.map((c) => r[c] ?? null))) };
 }
 
 /** Loads an uploaded Excel or CSV file. Each Excel sheet becomes its own table. */

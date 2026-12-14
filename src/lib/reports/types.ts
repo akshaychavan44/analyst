@@ -8,6 +8,8 @@ export interface Report {
   title: string;
   question: string;
   explanation: string;
+  /** The user's notes / documentation for this report. */
+  notes: string;
   sql: string;
   chart: ChartSpec;
   tables: string[];

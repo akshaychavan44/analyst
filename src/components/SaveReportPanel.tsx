@@ -13,6 +13,21 @@ export interface SavableAnswer {
   sql: string;
   chart: ChartSpec;
   result: QueryResult;
+  /** Notes carried over from the report format this answer was made from. */
+  notes?: string;
+}
+
+/** A first draft of the report's documentation, written from what we already know. The user can edit it. */
+function draftNotes(answer: SavableAnswer, tables: TableInfo[]): string {
+  if (answer.notes?.trim()) return answer.notes.trim();
+  const used = tablesUsed(answer.sql, tables);
+  const lines = [
+    answer.explanation && `What it shows: ${answer.explanation}`,
+    `Question asked: ${answer.question}`,
+    `Data used: ${used.map((t) => `${t.name} (from ${t.source}, ${t.rowCount.toLocaleString()} rows)`).join("; ")}`,
+    `Saved on: ${new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}`,
+  ];
+  return lines.filter(Boolean).join("\n");
 }
 
 /** "Save as report": keeps the question, its SQL and a copy of the data so it can re-run and be emailed. */
@@ -33,6 +48,7 @@ export function SaveReportPanel({
     schedule_day: 1,
     format: "excel",
     recipients: [],
+    notes: draftNotes(answer, tables),
   });
   const [emailsText, setEmailsText] = useState(email ?? "");
   const [status, setStatus] = useState<string | null>(null);

@@ -17,7 +17,7 @@ export const PATCH = withUser(async (user, request: NextRequest, ctx: RouteConte
   const sql = await db();
   await sql`
     update reports set title = ${next.title}, schedule = ${next.schedule}, schedule_day = ${next.schedule_day},
-      format = ${next.format}, recipients = ${next.recipients}
+      format = ${next.format}, recipients = ${next.recipients}, notes = ${next.notes ?? ""}
     where id = ${id} and user_id = ${user.id}`;
   return NextResponse.json({ ok: true });
 });

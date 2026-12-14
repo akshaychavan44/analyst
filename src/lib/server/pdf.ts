@@ -116,7 +116,7 @@ function drawChart(page: PDFPage, font: PDFFont, spec: ChartSpec, result: QueryR
 /** Makes a simple, printable PDF: title, summary, chart and the result table. */
 export async function buildPdf(
   result: QueryResult,
-  info: { title: string; explanation?: string; question?: string; chart?: ChartSpec; note?: string },
+  info: { title: string; explanation?: string; question?: string; chart?: ChartSpec; note?: string; notes?: string },
 ): Promise<Uint8Array> {
   const pdf = await PDFDocument.create();
   pdf.setTitle(safe(info.title));
@@ -140,6 +140,20 @@ export async function buildPdf(
     for (const line of wrap(text, font, 10, W - 2 * M)) {
       page.drawText(line, { x: M, y: y - 10, size: 10, font });
       y -= 14;
+    }
+  }
+  if (info.notes?.trim()) {
+    y -= 4;
+    page.drawText("About this report", { x: M, y: y - 9, size: 9, font: bold, color: GREY });
+    y -= 13;
+    const lines = info.notes
+      .trim()
+      .split(/\n+/)
+      .flatMap((p) => wrap(p, font, 9, W - 2 * M))
+      .slice(0, 12);
+    for (const line of lines) {
+      page.drawText(line, { x: M, y: y - 9, size: 9, font, color: GREY });
+      y -= 12;
     }
   }
   y -= 8;

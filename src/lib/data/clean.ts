@@ -40,6 +40,10 @@ export function cleanGrid(grid: Cell[][]): {
   columns: string[];
   rows: Cell[][];
   report: CleaningReport;
+  /** Spreadsheet row number (as the user sees it in Excel) of each kept row. */
+  sourceRows: number[];
+  /** Exact duplicate rows that were removed, with the row they repeat. */
+  duplicates: { row: number; sameAs: number; values: Cell[] }[];
 } {
   const report: CleaningReport = {
     rowsIn: 0,
@@ -54,8 +58,12 @@ export function cleanGrid(grid: Cell[][]): {
   };
 
   const rowIsEmpty = (r: Cell[]) => r.every(isBlank);
-  const headerIndex = grid.findIndex((r) => !rowIsEmpty(r));
-  if (headerIndex === -1) return { columns: [], rows: [], report };
+  // Header = first row that fills at least half the columns, so title lines above the table are skipped.
+  const filledCount = (r: Cell[]) => r.filter((v) => !isBlank(v)).length;
+  const widest = Math.max(0, ...grid.map(filledCount));
+  let headerIndex = grid.findIndex((r) => filledCount(r) >= Math.max(2, Math.ceil(widest * 0.5)));
+  if (headerIndex === -1) headerIndex = grid.findIndex((r) => !rowIsEmpty(r));
+  if (headerIndex === -1) return { columns: [], rows: [], report, sourceRows: [], duplicates: [] };
 
   const width = Math.max(...grid.map((r) => r.length));
   const header = grid[headerIndex];
@@ -90,7 +98,9 @@ export function cleanGrid(grid: Cell[][]): {
     }),
   );
 
-  // Drop empty rows.
+  // Drop empty rows (remembering where each kept row was in the file).
+  const firstDataRow = headerIndex + 2;
+  let sourceRows = cleaned.map((_, i) => firstDataRow + i).filter((_, i) => !rowIsEmpty(cleaned[i]));
   let rows = cleaned.filter((r) => !rowIsEmpty(r));
   report.emptyRowsRemoved = cleaned.length - rows.length;
 
@@ -110,7 +120,11 @@ export function cleanGrid(grid: Cell[][]): {
       .map((r) => r[ci])
       .filter((v): v is string => typeof v === "string" && DATE_RE.test(v));
     if (matches.length === 0) return;
-    const monthFirst = matches.some((v) => Number(v.match(DATE_RE)![2]) > 12);
+    // Month first (MM/DD) only if more dates prove it than prove DD/MM, so one typo can't flip a column.
+    const parts = matches.map((v) => v.match(DATE_RE)!);
+    const proveMonthFirst = parts.filter((m) => Number(m[2]) > 12 && Number(m[1]) <= 12).length;
+    const proveDayFirst = parts.filter((m) => Number(m[1]) > 12 && Number(m[2]) <= 12).length;
+    const monthFirst = proveMonthFirst > proveDayFirst;
     for (const r of rows) {
       const v = r[ci];
       if (typeof v !== "string") continue;
@@ -134,16 +148,24 @@ export function cleanGrid(grid: Cell[][]): {
   });
 
   // Exact duplicates.
-  const seen = new Set<string>();
+  const seen = new Map<string, number>();
   const unique: Cell[][] = [];
-  for (const r of rows) {
+  const uniqueSource: number[] = [];
+  const duplicates: { row: number; sameAs: number; values: Cell[] }[] = [];
+  rows.forEach((r, i) => {
     const key = JSON.stringify(r);
-    if (seen.has(key)) continue;
-    seen.add(key);
+    const first = seen.get(key);
+    if (first !== undefined) {
+      duplicates.push({ row: sourceRows[i], sameAs: first, values: r });
+      return;
+    }
+    seen.set(key, sourceRows[i]);
     unique.push(r);
-  }
+    uniqueSource.push(sourceRows[i]);
+  });
+  sourceRows = uniqueSource;
   report.duplicateRowsRemoved = rows.length - unique.length;
   report.rowsOut = unique.length;
 
-  return { columns, rows: unique, report };
+  return { columns, rows: unique, report, sourceRows, duplicates };
 }

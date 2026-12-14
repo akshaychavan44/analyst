@@ -61,6 +61,8 @@ create table if not exists public.reports (
   created_at timestamptz not null default now()
 );
 create index if not exists reports_user_idx on public.reports (user_id);
+-- Notes / documentation kept with each report (what it is for, data source, how numbers are worked out).
+alter table public.reports add column if not exists notes text not null default '';
 
 create table if not exists public.alerts (
   id uuid primary key default gen_random_uuid(),

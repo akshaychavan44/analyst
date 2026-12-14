@@ -13,6 +13,7 @@ export const reportFields = {
   schedule_day: z.number().int().min(0).max(28),
   format: z.enum(["excel", "pdf", "both"]),
   recipients: z.array(z.string().trim().email().max(200)).max(20),
+  notes: z.string().max(5000).optional(),
 };
 
 const createSchema = z.object({
@@ -58,9 +59,9 @@ export const POST = withUser(async (user, request: NextRequest) => {
   if (blocked) return NextResponse.json({ error: blocked }, { status: 400 });
   const sql = await db();
   const [row] = await sql`
-    insert into reports (user_id, owner_email, title, question, explanation, sql, chart, tables,
+    insert into reports (user_id, owner_email, title, question, explanation, notes, sql, chart, tables,
       schedule, schedule_day, format, recipients, last_result, last_run_at)
-    values (${user.id}, ${user.email}, ${r.title}, ${r.question}, ${r.explanation}, ${r.sql}, ${sql.json(r.chart)},
+    values (${user.id}, ${user.email}, ${r.title}, ${r.question}, ${r.explanation}, ${r.notes ?? ""}, ${r.sql}, ${sql.json(r.chart)},
       ${r.tables}, ${r.schedule}, ${r.schedule_day}, ${r.format}, ${r.recipients}, ${sql.json(r.result)}, now())
     returning id`;
   return NextResponse.json({ id: row.id });

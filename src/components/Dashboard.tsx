@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Bell, CalendarClock, Download, FileText, LoaderCircle, Mail, RefreshCw, Table2, Trash2, TriangleAlert, Upload, CircleCheck, ChartColumn, Plus } from "lucide-react";
+import { Bell, BookOpen, CalendarClock, LayoutTemplate, Download, FileText, LoaderCircle, Mail, RefreshCw, Table2, Trash2, TriangleAlert, Upload, CircleCheck, ChartColumn, Plus } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { loadFile, dropTable } from "@/lib/data/load";
 import type { QueryResult } from "@/lib/data/types";
@@ -260,6 +260,7 @@ function ReportCard({
       </div>
 
       {report.explanation && <p className="text-sm text-zinc-600">{report.explanation}</p>}
+      {report.notes?.trim() && <ReportNotes notes={report.notes} />}
 
       {alerts.length > 0 && result && (
         <ul className="space-y-1">
@@ -311,8 +312,11 @@ function ReportCard({
           {sending ? <LoaderCircle className="size-3.5 animate-spin" /> : <Mail className="size-3.5" />} Email now
         </button>
         <button onClick={() => setPanel(panel === "settings" ? "none" : "settings")} className={`${btn} ${panel === "settings" ? "border-indigo-300 text-indigo-700" : ""}`}>
-          <CalendarClock className="size-3.5" /> Schedule
+          <CalendarClock className="size-3.5" /> Edit &amp; schedule
         </button>
+        <Link href={`/workspace?format=${report.id}`} className={btn} title="Run this report's format on other data">
+          <LayoutTemplate className="size-3.5" /> Use as format
+        </Link>
         <button onClick={() => setPanel(panel === "alerts" ? "none" : "alerts")} className={`${btn} ${panel === "alerts" ? "border-indigo-300 text-indigo-700" : ""}`}>
           <Bell className="size-3.5" /> Alerts{alerts.length ? ` (${alerts.length})` : ""}
         </button>
@@ -341,6 +345,25 @@ function ReportCard({
   );
 }
 
+function ReportNotes({ notes }: { notes: string }) {
+  const [open, setOpen] = useState(false);
+  const text = notes.trim();
+  const long = text.length > 140 || text.includes("\n");
+  return (
+    <div className="rounded-lg bg-zinc-50 border border-zinc-100 px-3 py-2 text-xs text-zinc-700">
+      <div className="flex items-center gap-1.5 font-medium text-zinc-800">
+        <BookOpen className="size-3.5 text-indigo-600" /> About this report
+      </div>
+      <p className={`mt-1 whitespace-pre-line ${open ? "" : "line-clamp-2"}`}>{text}</p>
+      {long && (
+        <button onClick={() => setOpen((o) => !o)} className="mt-1 text-indigo-700 hover:underline">
+          {open ? "Show less" : "Read more"}
+        </button>
+      )}
+    </div>
+  );
+}
+
 function SettingsPanel({ report, defaultEmail, onSaved }: { report: Report; defaultEmail: string | null; onSaved: () => Promise<void> }) {
   const [settings, setSettings] = useState<ReportSettings>({
     title: report.title,
@@ -348,6 +371,7 @@ function SettingsPanel({ report, defaultEmail, onSaved }: { report: Report; defa
     schedule_day: report.schedule_day,
     format: report.format,
     recipients: report.recipients,
+    notes: report.notes ?? "",
   });
   const [emailsText, setEmailsText] = useState(report.recipients.length ? report.recipients.join(", ") : defaultEmail ?? "");
   const [error, setError] = useState<string | null>(null);

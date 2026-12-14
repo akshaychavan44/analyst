@@ -73,7 +73,13 @@ export async function reportFiles(report: ReportRow, result: QueryResult, note?:
   const base = `${fileSlug(report.title)}-${new Date().toISOString().slice(0, 10)}`;
   const files: Attachment[] = [];
   if (report.format !== "pdf") {
-    const xlsx = await buildWorkbook(result, { title: report.title, question: report.question, sql: report.sql });
+    const xlsx = await buildWorkbook(result, {
+      title: report.title,
+      question: report.question,
+      sql: report.sql,
+      notes: report.notes,
+      tables: report.tables,
+    });
     files.push({
       filename: `${base}.xlsx`,
       content: Buffer.from(xlsx),
@@ -81,7 +87,7 @@ export async function reportFiles(report: ReportRow, result: QueryResult, note?:
     });
   }
   if (report.format !== "excel") {
-    const pdf = await buildPdf(result, { title: report.title, explanation: report.explanation, chart: report.chart, note });
+    const pdf = await buildPdf(result, { title: report.title, explanation: report.explanation, chart: report.chart, note, notes: report.notes });
     files.push({ filename: `${base}.pdf`, content: Buffer.from(pdf), contentType: "application/pdf" });
   }
   return files;
@@ -123,6 +129,7 @@ export async function emailReport(report: ReportRow, result: QueryResult, opts: 
     <h2 style="margin:0 0 4px">${escapeHtml(report.title)}</h2>
     <p style="color:#52525b;margin:0 0 12px">${escapeHtml(report.explanation)}</p>
     ${alertHtml}${previewTable(result)}${notes}
+    ${report.notes?.trim() ? `<div style="margin-top:14px;padding:10px 12px;background:#f4f4f5;border-radius:8px;font-size:12px;color:#3f3f46"><b>About this report</b><br>${escapeHtml(report.notes.trim()).replace(/\n/g, "<br>")}</div>` : ""}
     <p style="margin-top:16px"><a href="${siteUrl()}/dashboard">Open your dashboard</a></p>
     <p style="color:#a1a1aa;font-size:11px">Sent by Analyst · ${escapeHtml(report.question)}</p></div>`;
   const subject = `${opts.alertLines?.length ? "⚠️ " : ""}${report.title} · ${new Date().toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric" })}`;

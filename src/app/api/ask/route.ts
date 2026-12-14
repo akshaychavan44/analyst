@@ -22,6 +22,10 @@ const requestSchema = z.object({
   previous: z
     .object({ sql: z.string().max(10000), error: z.string().max(2000) })
     .optional(),
+  /** A saved report format to follow: same layout, adapted to the current data. */
+  template: z
+    .object({ title: z.string().max(200), sql: z.string().max(20000), notes: z.string().max(5000) })
+    .optional(),
 });
 
 const answerSchema = z.object({
@@ -64,7 +68,7 @@ export async function POST(request: NextRequest) {
   if (!parsed.success) {
     return NextResponse.json({ error: "Invalid request." }, { status: 400 });
   }
-  const { question, tables, previous } = parsed.data;
+  const { question, tables, previous, template } = parsed.data;
 
   const schemaText = tables
     .map(
@@ -76,6 +80,9 @@ export async function POST(request: NextRequest) {
     .join("\n\n");
 
   let prompt = `Today is ${new Date().toISOString().slice(0, 10)}.\n\n${schemaText}\n\nQuestion: ${question}`;
+  if (template) {
+    prompt += `\n\nThis is a saved report format called "${template.title}". Produce the same report layout (same kind of columns, grouping, sorting and chart) on the data above. Table and column names may differ from the format: map them to the closest matching ones.${template.sql ? `\nThe format's SQL was: ${template.sql}` : ""}${template.notes ? `\nThe format's notes: ${template.notes}` : ""}`;
+  }
   if (previous) {
     prompt += `\n\nYour previous SQL failed. Fix it.\nSQL: ${previous.sql}\nError: ${previous.error}`;
   }
