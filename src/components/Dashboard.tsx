@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Bell, CalendarClock, Download, FileText, LoaderCircle, Mail, RefreshCw, Table2, Trash2, TriangleAlert, Upload, CircleCheck, ChartColumn, Plus } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { loadFile, dropTable } from "@/lib/data/load";
 import type { QueryResult } from "@/lib/data/types";
@@ -98,12 +99,12 @@ export function Dashboard({ email }: { email: string | null }) {
   }, [data, refresh]);
 
   return (
-    <div className="flex-1 flex flex-col bg-zinc-50">
+    <div className="flex-1 flex flex-col bg-zinc-50 min-h-dvh">
       <AppHeader email={email} active="dashboard" />
-      <main className="p-4 sm:p-6 space-y-6 max-w-7xl w-full mx-auto">
+      <main className="px-4 pt-5 pb-24 sm:py-8 space-y-6 max-w-6xl w-full mx-auto">
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
-            <h1 className="text-2xl font-semibold">Dashboard</h1>
+            <h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1>
             <p className="text-sm text-zinc-600">Your saved reports, always on the latest data.</p>
           </div>
           {data && data.reports.length > 0 && (
@@ -112,30 +113,39 @@ export function Dashboard({ email }: { email: string | null }) {
                 for (const r of data.reports) await refresh(r.id);
               }}
               disabled={running.size > 0}
-              className="rounded-md border border-zinc-300 bg-white text-sm px-3 py-1.5 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white text-sm font-medium px-3 py-2 shadow-sm hover:bg-zinc-50 disabled:opacity-50"
             >
-              {running.size ? "Refreshing…" : "↻ Refresh all"}
+              <RefreshCw className={`size-4 ${running.size ? "animate-spin" : ""}`} />
+              {running.size ? "Refreshing…" : "Refresh all"}
             </button>
           )}
         </div>
 
         {loadError && <p className="text-sm text-red-600 bg-red-50 rounded-md p-3">{loadError}</p>}
-        {!data && !loadError && <p className="text-sm text-zinc-500">Loading your reports…</p>}
+        {!data && !loadError && (
+          <p className="flex items-center gap-2 text-sm text-zinc-500">
+            <LoaderCircle className="size-4 animate-spin" /> Loading your reports…
+          </p>
+        )}
 
         {data && !data.emailReady && data.reports.some((r) => r.schedule !== "none") && (
-          <p className="text-sm bg-amber-50 border border-amber-200 text-amber-900 rounded-md p-3">
+          <p className="flex items-start gap-2 text-sm bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-3">
+            <TriangleAlert className="size-4 mt-0.5 shrink-0" />
             Emails are not switched on yet, so scheduled reports and alerts can&apos;t be sent. Everything else works.
           </p>
         )}
 
         {data && data.reports.length === 0 && (
-          <div className="text-center border border-dashed border-zinc-300 rounded-xl p-10 bg-white space-y-2">
-            <p className="font-medium">No saved reports yet</p>
+          <div className="text-center border border-zinc-200 rounded-2xl p-10 bg-white shadow-sm space-y-2">
+            <span className="mx-auto grid place-items-center size-12 rounded-full bg-indigo-50 text-indigo-600">
+              <ChartColumn className="size-6" />
+            </span>
+            <p className="font-semibold">No saved reports yet</p>
             <p className="text-sm text-zinc-600">
-              Go to <b>Ask</b>, ask a question, then press <b>💾 Save as report</b> on the answer.
+              Go to <b>Ask</b>, ask a question, then press <b>Save as report</b> on the answer.
             </p>
-            <Link href="/workspace" className="inline-block mt-2 rounded-lg bg-blue-600 text-white px-4 py-2 text-sm">
-              Ask a question
+            <Link href="/workspace" className="inline-flex items-center gap-1.5 mt-2 rounded-lg bg-indigo-600 text-white px-4 py-2 text-sm font-medium hover:bg-indigo-700">
+              <Plus className="size-4" /> Ask a question
             </Link>
           </div>
         )}
@@ -216,20 +226,36 @@ function ReportCard({
     await onChanged();
   }
 
-  const btn = "rounded-md border border-zinc-300 bg-white text-xs px-2.5 py-1.5 hover:bg-zinc-50 disabled:opacity-50";
+  const btn =
+    "inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white text-xs font-medium text-zinc-700 px-2.5 py-1.5 hover:bg-zinc-50 disabled:opacity-50";
 
   return (
-    <section className="rounded-xl border border-zinc-200 bg-white p-4 sm:p-5 shadow-sm space-y-3 min-w-0">
+    <section className="rounded-2xl border border-zinc-200 bg-white p-4 sm:p-5 shadow-sm space-y-3 min-w-0">
       <div className="flex justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="text-lg font-semibold">{report.title}</h2>
-          <p className="text-xs text-zinc-500">
-            {running ? "Updating…" : `Updated ${ago(report.last_run_at)}`} · 📅 {scheduleText(report)}
-            {report.last_sent_at && ` · last emailed ${ago(report.last_sent_at)}`}
+          <h2 className="text-[17px] font-semibold leading-snug">{report.title}</h2>
+          <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-500">
+            <span className="inline-flex items-center gap-1">
+              <RefreshCw className={`size-3 ${running ? "animate-spin" : ""}`} />
+              {running ? "Updating…" : `Updated ${ago(report.last_run_at)}`}
+            </span>
+            <span className={`inline-flex items-center gap-1 ${report.schedule !== "none" ? "text-indigo-700" : ""}`}>
+              <CalendarClock className="size-3" /> {scheduleText(report)}
+            </span>
+            {report.last_sent_at && (
+              <span className="inline-flex items-center gap-1">
+                <Mail className="size-3" /> emailed {ago(report.last_sent_at)}
+              </span>
+            )}
           </p>
         </div>
-        <button onClick={onRefresh} disabled={running} className={btn} title="Re-run on the latest data">
-          {running ? "…" : "↻"}
+        <button
+          onClick={onRefresh}
+          disabled={running}
+          title="Re-run on the latest data"
+          className="grid place-items-center size-8 shrink-0 rounded-lg border border-zinc-200 text-zinc-600 hover:bg-zinc-50 disabled:opacity-50"
+        >
+          <RefreshCw className={`size-4 ${running ? "animate-spin" : ""}`} />
         </button>
       </div>
 
@@ -242,9 +268,12 @@ function ReportCard({
             return (
               <li
                 key={a.id}
-                className={`text-xs rounded-md px-2 py-1 ${c.triggered ? "bg-red-50 text-red-800 border border-red-200" : "bg-emerald-50 text-emerald-800"}`}
+                className={`flex items-start gap-1.5 text-xs rounded-lg px-2.5 py-1.5 ${c.triggered ? "bg-red-50 text-red-800 border border-red-200" : "bg-emerald-50 text-emerald-800"}`}
               >
-                {c.triggered ? "⚠️" : "✓"} Alert if {describeAlert(a)} — {c.message}
+                {c.triggered ? <TriangleAlert className="size-3.5 mt-px shrink-0" /> : <CircleCheck className="size-3.5 mt-px shrink-0" />}
+                <span>
+                  Alert if {describeAlert(a)}. {c.message}
+                </span>
               </li>
             );
           })}
@@ -265,29 +294,30 @@ function ReportCard({
           <DataTable columns={result.columns} rows={result.rows} limit={100} />
         ))}
 
-      <div className="flex flex-wrap gap-1.5">
+      <div className="flex flex-wrap gap-1.5 pt-1">
         {chart.type !== "none" && (
           <button onClick={() => setPanel(panel === "table" ? "none" : "table")} className={btn}>
-            {panel === "table" ? "Show chart" : "Show table"}
+            {panel === "table" ? <ChartColumn className="size-3.5" /> : <Table2 className="size-3.5" />}
+            {panel === "table" ? "Chart" : "Table"}
           </button>
         )}
         <a href={`/api/reports/${report.id}/download?format=excel`} className={btn}>
-          ⬇ Excel
+          <Download className="size-3.5" /> Excel
         </a>
         <a href={`/api/reports/${report.id}/download?format=pdf`} className={btn}>
-          ⬇ PDF
+          <FileText className="size-3.5" /> PDF
         </a>
         <button onClick={sendNow} disabled={sending} className={btn}>
-          {sending ? "Sending…" : "✉ Email now"}
+          {sending ? <LoaderCircle className="size-3.5 animate-spin" /> : <Mail className="size-3.5" />} Email now
         </button>
-        <button onClick={() => setPanel(panel === "settings" ? "none" : "settings")} className={btn}>
-          ⚙ Schedule
+        <button onClick={() => setPanel(panel === "settings" ? "none" : "settings")} className={`${btn} ${panel === "settings" ? "border-indigo-300 text-indigo-700" : ""}`}>
+          <CalendarClock className="size-3.5" /> Schedule
         </button>
-        <button onClick={() => setPanel(panel === "alerts" ? "none" : "alerts")} className={btn}>
-          🔔 Alerts{alerts.length ? ` (${alerts.length})` : ""}
+        <button onClick={() => setPanel(panel === "alerts" ? "none" : "alerts")} className={`${btn} ${panel === "alerts" ? "border-indigo-300 text-indigo-700" : ""}`}>
+          <Bell className="size-3.5" /> Alerts{alerts.length ? ` (${alerts.length})` : ""}
         </button>
-        <button onClick={remove} className={`${btn} text-red-600`}>
-          Delete
+        <button onClick={remove} className={`${btn} text-red-600 hover:bg-red-50`} title="Delete report">
+          <Trash2 className="size-3.5" />
         </button>
       </div>
 
@@ -339,10 +369,10 @@ function SettingsPanel({ report, defaultEmail, onSaved }: { report: Report; defa
   }
 
   return (
-    <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-3 space-y-3">
+    <div className="rounded-xl border border-zinc-200 bg-zinc-50/70 p-3 space-y-3">
       <ReportSettingsForm value={settings} onChange={setSettings} emailsText={emailsText} onEmailsText={setEmailsText} />
       {error && <p className="text-sm text-red-600">{error}</p>}
-      <button onClick={save} disabled={busy} className="rounded-md bg-blue-600 text-white text-sm px-4 py-1.5 disabled:opacity-60">
+      <button onClick={save} disabled={busy} className="rounded-md bg-indigo-600 text-white text-sm px-4 py-1.5 disabled:opacity-60">
         {busy ? "Saving…" : "Save"}
       </button>
     </div>
@@ -378,13 +408,13 @@ function AlertsPanel({ report, alerts, onChanged }: { report: Report; alerts: Al
   }
 
   return (
-    <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-3 space-y-3 text-sm">
+    <div className="rounded-xl border border-zinc-200 bg-zinc-50/70 p-3 space-y-3 text-sm">
       {alerts.length > 0 && (
         <ul className="space-y-1">
           {alerts.map((a) => (
             <li key={a.id} className="flex justify-between gap-2 bg-white rounded-md border border-zinc-200 px-2 py-1.5">
               <span>
-                🔔 Email me if {describeAlert(a)}
+                <Bell className="inline size-3.5 mr-1 text-indigo-600" />Email me if {describeAlert(a)}
                 {a.last_triggered_at && <span className="text-xs text-red-600"> · last fired {ago(a.last_triggered_at)}</span>}
               </span>
               <button
@@ -424,7 +454,7 @@ function AlertsPanel({ report, alerts, onChanged }: { report: Report; alerts: Al
             </select>
             <input className={`${sel} w-24`} inputMode="decimal" value={threshold} onChange={(e) => setThreshold(e.target.value)} />
             {pct && <span>% or more</span>}
-            <button onClick={add} className="rounded-md bg-blue-600 text-white text-sm px-3 py-1.5">
+            <button onClick={add} className="rounded-md bg-indigo-600 text-white text-sm px-3 py-1.5">
               Add alert
             </button>
           </div>
@@ -476,9 +506,9 @@ function DatasetsPanel({ datasets, onUpdated }: { datasets: Dataset[]; onUpdated
   }
 
   return (
-    <section className="rounded-xl border border-zinc-200 bg-white p-4 sm:p-5 space-y-3">
+    <section className="rounded-2xl border border-zinc-200 bg-white p-4 sm:p-5 space-y-3 shadow-sm">
       <div>
-        <h2 className="text-lg font-semibold">Your saved data</h2>
+        <h2 className="text-[17px] font-semibold">Your saved data</h2>
         <p className="text-sm text-zinc-600">
           Reports use these tables. Google Sheets update by themselves. For Excel/CSV files, upload the new file here when
           you get fresh data, and every report using it updates.
@@ -494,10 +524,13 @@ function DatasetsPanel({ datasets, onUpdated }: { datasets: Dataset[]; onUpdated
               </div>
             </div>
             {d.sheet_url ? (
-              <span className="text-xs text-emerald-700">✓ Updates automatically</span>
+              <span className="inline-flex items-center gap-1 text-xs text-emerald-700">
+                <CircleCheck className="size-3.5" /> Updates automatically
+              </span>
             ) : (
-              <label className={`rounded-md border border-zinc-300 text-xs px-2.5 py-1.5 cursor-pointer hover:bg-zinc-50 ${busy ? "opacity-50 pointer-events-none" : ""}`}>
-                {busy === d.name ? "Uploading…" : "⬆ Upload new version"}
+              <label className={`inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 text-xs font-medium px-2.5 py-1.5 cursor-pointer hover:bg-zinc-50 ${busy ? "opacity-50 pointer-events-none" : ""}`}>
+                {busy === d.name ? <LoaderCircle className="size-3.5 animate-spin" /> : <Upload className="size-3.5" />}
+                {busy === d.name ? "Uploading…" : "Upload new version"}
                 <input
                   type="file"
                   accept=".xlsx,.xlsm,.csv,.tsv,.txt"

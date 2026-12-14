@@ -1,17 +1,37 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import {
+  ArrowUp,
+  Bookmark,
+  CircleCheck,
+  CodeXml,
+  Database,
+  Download,
+  Eye,
+  FileSpreadsheet,
+  Link2,
+  LoaderCircle,
+  Plus,
+  Sparkles,
+  Table2,
+  TriangleAlert,
+  Upload,
+  X,
+} from "lucide-react";
 import { DataTable } from "./DataTable";
 import { ResultChart, resolveChart } from "./ResultChart";
 import { downloadExcel } from "@/lib/data/export";
 import { dropTable, loadFile, loadGoogleSheet } from "@/lib/data/load";
 import { quoteIdent, runQuery } from "@/lib/data/duckdb";
+import { forgetTable, loadAnswers, rememberTable, restoreTables, saveAnswers } from "@/lib/data/session";
 import { checkReadOnly } from "@/lib/data/sql-guard";
 import type { ChartSpec, QueryResult, TableInfo } from "@/lib/data/types";
 import { AppHeader } from "./AppHeader";
 import { SaveReportPanel } from "./SaveReportPanel";
 
 interface Answer {
+  id: string;
   question: string;
   title: string;
   explanation: string;
@@ -24,20 +44,59 @@ interface Answer {
 const EXAMPLES = [
   "Show total sales by month",
   "Top 10 customers by revenue",
-  "How many records are there per status?",
+  "How many records per status?",
   "Find duplicate phone numbers",
 ];
 
+const newId = () => Math.random().toString(36).slice(2);
+
+function cleaningNotes(t: TableInfo): string[] {
+  const c = t.cleaning;
+  return [
+    c.emptyRowsRemoved && `${c.emptyRowsRemoved} empty rows removed`,
+    c.duplicateRowsRemoved && `${c.duplicateRowsRemoved} duplicate rows removed`,
+    c.emptyColumnsRemoved && `${c.emptyColumnsRemoved} empty columns removed`,
+    c.numbersFixed && `${c.numbersFixed} numbers fixed (₹, commas)`,
+    c.datesFixed && `${c.datesFixed} dates standardized`,
+    c.blanksStandardized && `${c.blanksStandardized} “NA/-” values blanked`,
+    c.renamedColumns.length && `${c.renamedColumns.length} column names tidied`,
+  ].filter(Boolean) as string[];
+}
+
 export function Workspace({ email }: { email: string | null }) {
   const [tables, setTables] = useState<TableInfo[]>([]);
+  const [restoring, setRestoring] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
   const [sheetUrl, setSheetUrl] = useState("");
   const [preview, setPreview] = useState<{ table: string; result: QueryResult } | null>(null);
   const [question, setQuestion] = useState("");
   const [answers, setAnswers] = useState<Answer[]>([]);
   const [asking, setAsking] = useState(false);
   const taken = useRef(new Set<string>());
+  const fileInput = useRef<HTMLInputElement>(null);
+  const bottom = useRef<HTMLDivElement>(null);
+
+  // Bring back data and answers kept on this device (after a reload or switching apps on a phone).
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      const [saved, oldAnswers] = await Promise.all([restoreTables(), loadAnswers<Answer>()]);
+      if (!live) return;
+      saved.forEach((t) => taken.current.add(t.name));
+      setTables((prev) => [...saved.filter((t) => !prev.some((p) => p.name === t.name)), ...prev]);
+      setAnswers((prev) => (prev.length ? prev : oldAnswers));
+      setRestoring(false);
+    })();
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!restoring) saveAnswers(answers);
+  }, [answers, restoring]);
 
   async function addTables(load: () => Promise<TableInfo[]>, label: string) {
     setBusy(label);
@@ -46,9 +105,11 @@ export function Workspace({ email }: { email: string | null }) {
       const added = await load();
       if (added.length === 0) throw new Error("No data found in that file.");
       setTables((prev) => [...prev, ...added]);
-      await showPreview(added[0].name);
+      for (const t of added) await rememberTable(t);
+      return true;
     } catch (e) {
       setLoadError(e instanceof Error ? e.message : String(e));
+      return false;
     } finally {
       setBusy(null);
     }
@@ -61,13 +122,15 @@ export function Workspace({ email }: { email: string | null }) {
     }
   }
 
-  async function showPreview(name: string) {
+  async function togglePreview(name: string) {
+    if (preview?.table === name) return setPreview(null);
     const result = await runQuery(`SELECT * FROM ${quoteIdent(name)} LIMIT 100`);
     setPreview({ table: name, result });
   }
 
   async function removeTable(name: string) {
     await dropTable(name);
+    await forgetTable(name);
     taken.current.delete(name);
     setTables((prev) => prev.filter((t) => t.name !== name));
     if (preview?.table === name) setPreview(null);
@@ -108,13 +171,15 @@ export function Workspace({ email }: { email: string | null }) {
   }
 
   async function ask(q: string) {
-    if (!q.trim() || tables.length === 0) return;
+    if (!q.trim() || tables.length === 0 || asking) return;
     setAsking(true);
+    setQuestion("");
+    setTimeout(() => bottom.current?.scrollIntoView({ behavior: "smooth" }), 50);
+    const add = (a: Omit<Answer, "id">) => setAnswers((prev) => [...prev, { id: newId(), ...a }]);
     try {
       let ai = await callAi(q);
       if (ai.kind === "text" || !ai.sql.trim()) {
-        setAnswers((prev) => [{ question: q, ...ai, sql: "", chart: { type: "none", x: null, y: [] }, result: null, error: null }, ...prev]);
-        setQuestion("");
+        add({ question: q, ...ai, sql: "", chart: { type: "none", x: null, y: [] }, result: null, error: null });
         return;
       }
       let run = await execSafely(ai.sql);
@@ -124,167 +189,275 @@ export function Workspace({ email }: { email: string | null }) {
         run = await execSafely(ai.sql);
       }
       const chart = run.result ? resolveChart(ai.chart, run.result) : ai.chart;
-      setAnswers((prev) => [{ question: q, ...ai, chart, ...run }, ...prev]);
-      setQuestion("");
+      add({ question: q, ...ai, chart, ...run });
     } catch (e) {
-      setAnswers((prev) => [
-        { question: q, title: "Could not answer", explanation: "", sql: "", chart: { type: "none", x: null, y: [] }, result: null, error: e instanceof Error ? e.message : String(e) },
-        ...prev,
-      ]);
+      add({
+        question: q,
+        title: "Could not answer",
+        explanation: "",
+        sql: "",
+        chart: { type: "none", x: null, y: [] },
+        result: null,
+        error: e instanceof Error ? e.message : String(e),
+      });
     } finally {
       setAsking(false);
+      setTimeout(() => bottom.current?.scrollIntoView({ behavior: "smooth" }), 100);
     }
   }
 
-  async function rerun(index: number, sql: string) {
+  async function rerun(id: string, sql: string) {
     const run = await execSafely(sql);
     setAnswers((prev) =>
-      prev.map((a, i) =>
-        i === index ? { ...a, sql, ...run, chart: run.result ? resolveChart(a.chart, run.result) : a.chart } : a,
-      ),
+      prev.map((a) => (a.id === id ? { ...a, sql, ...run, chart: run.result ? resolveChart(a.chart, run.result) : a.chart } : a)),
     );
   }
 
+  const ready = tables.length > 0;
+
   return (
-    <div className="flex-1 flex flex-col">
+    <div className="flex-1 flex flex-col bg-zinc-50 min-h-dvh">
       <AppHeader email={email} active="workspace" />
+      <input
+        ref={fileInput}
+        type="file"
+        multiple
+        accept=".xlsx,.xlsm,.csv,.tsv,.txt,.xls"
+        className="hidden"
+        onChange={(e) => {
+          onFiles(e.target.files);
+          e.target.value = "";
+        }}
+      />
 
-      <div className="flex-1 grid lg:grid-cols-[340px_1fr]">
-        {/* Data sources */}
-        <aside className="border-r border-zinc-200 bg-zinc-50 p-5 space-y-5">
-          <section>
-            <h2 className="font-semibold mb-2">1. Add your data</h2>
-            <label
-              className="block border-2 border-dashed border-zinc-300 rounded-lg p-5 text-center text-sm text-zinc-600 cursor-pointer hover:border-blue-400 bg-white"
-              onDragOver={(e) => e.preventDefault()}
-              onDrop={(e) => {
-                e.preventDefault();
-                onFiles(e.dataTransfer.files);
-              }}
-            >
-              <input type="file" multiple accept=".xlsx,.xlsm,.csv,.tsv,.txt,.xls" className="hidden" onChange={(e) => onFiles(e.target.files)} />
-              Drop Excel or CSV files here
-              <br />
-              <span className="text-blue-600 underline">or click to choose</span>
-            </label>
-            <form
-              className="mt-3 flex gap-2"
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (sheetUrl.trim()) addTables(() => loadGoogleSheet(sheetUrl, taken.current), "Reading Google Sheet…").then(() => setSheetUrl(""));
-              }}
-            >
-              <input
-                value={sheetUrl}
-                onChange={(e) => setSheetUrl(e.target.value)}
-                placeholder="Paste a Google Sheet link"
-                className="flex-1 min-w-0 rounded-md border border-zinc-300 px-2 py-1.5 text-sm bg-white"
-              />
-              <button className="rounded-md bg-zinc-800 text-white text-sm px-3">Add</button>
-            </form>
-            <p className="text-xs text-zinc-500 mt-1">The sheet must be shared as “Anyone with the link”.</p>
-            {busy && <p className="text-sm text-blue-700 mt-2">{busy}</p>}
-            {loadError && <p className="text-sm text-red-600 mt-2">{loadError}</p>}
-          </section>
+      <main className="flex-1 w-full max-w-3xl mx-auto px-4 pt-5 pb-44 sm:pb-36 space-y-5">
+        {/* Data */}
+        <section className="rounded-2xl border border-zinc-200 bg-white shadow-sm">
+          <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-zinc-100">
+            <div className="flex items-center gap-2">
+              <Database className="size-4 text-indigo-600" />
+              <h2 className="font-semibold text-sm">Your data</h2>
+              {ready && <span className="text-xs text-zinc-500">· {tables.length} table{tables.length > 1 ? "s" : ""}</span>}
+            </div>
+            {ready && (
+              <div className="flex gap-1.5">
+                <button
+                  onClick={() => setSheetOpen((o) => !o)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 px-2.5 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
+                >
+                  <Link2 className="size-3.5" /> Sheet
+                </button>
+                <button
+                  onClick={() => fileInput.current?.click()}
+                  className="inline-flex items-center gap-1 rounded-lg bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-zinc-800"
+                >
+                  <Plus className="size-3.5" /> Add file
+                </button>
+              </div>
+            )}
+          </div>
 
-          {tables.length > 0 && (
-            <section>
-              <h2 className="font-semibold mb-2">Your tables</h2>
-              <ul className="space-y-2">
+          <div className="p-4 space-y-3">
+            {!ready && !restoring && (
+              <button
+                onClick={() => fileInput.current?.click()}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  onFiles(e.dataTransfer.files);
+                }}
+                className="w-full rounded-xl border-2 border-dashed border-zinc-200 hover:border-indigo-300 hover:bg-indigo-50/40 transition p-6 text-center"
+              >
+                <span className="mx-auto grid place-items-center size-11 rounded-full bg-indigo-50 text-indigo-600 mb-2">
+                  <Upload className="size-5" />
+                </span>
+                <span className="block font-medium text-sm">Upload Excel or CSV</span>
+                <span className="block text-xs text-zinc-500 mt-0.5">Tap to choose, or drop files here</span>
+              </button>
+            )}
+            {restoring && (
+              <p className="flex items-center gap-2 text-sm text-zinc-500">
+                <LoaderCircle className="size-4 animate-spin" /> Loading your data…
+              </p>
+            )}
+
+            {(sheetOpen || (!ready && !restoring)) && (
+              <form
+                className="flex gap-2"
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!sheetUrl.trim()) return;
+                  const ok = await addTables(() => loadGoogleSheet(sheetUrl, taken.current), "Reading Google Sheet…");
+                  if (ok) {
+                    setSheetUrl("");
+                    setSheetOpen(false);
+                  }
+                }}
+              >
+                <div className="relative flex-1 min-w-0">
+                  <Link2 className="size-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    value={sheetUrl}
+                    onChange={(e) => setSheetUrl(e.target.value)}
+                    placeholder="Or paste a Google Sheet link"
+                    className="w-full rounded-lg border border-zinc-200 pl-9 pr-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400"
+                  />
+                </div>
+                <button className="rounded-lg bg-zinc-900 text-white text-sm font-medium px-4 hover:bg-zinc-800">Add</button>
+              </form>
+            )}
+            {(sheetOpen || (!ready && !restoring)) && (
+              <p className="text-xs text-zinc-500 -mt-1">The sheet must be shared as “Anyone with the link”.</p>
+            )}
+
+            {busy && (
+              <p className="flex items-center gap-2 text-sm text-indigo-700">
+                <LoaderCircle className="size-4 animate-spin" /> {busy}
+              </p>
+            )}
+            {loadError && (
+              <p className="flex items-start gap-2 text-sm text-red-700 bg-red-50 rounded-lg p-2.5">
+                <TriangleAlert className="size-4 mt-0.5 shrink-0" /> {loadError}
+              </p>
+            )}
+
+            {ready && (
+              <ul className="divide-y divide-zinc-100 -my-1">
                 {tables.map((t) => {
-                  const c = t.cleaning;
-                  const fixes = [
-                    c.emptyRowsRemoved && `${c.emptyRowsRemoved} empty rows removed`,
-                    c.duplicateRowsRemoved && `${c.duplicateRowsRemoved} duplicate rows removed`,
-                    c.emptyColumnsRemoved && `${c.emptyColumnsRemoved} empty columns removed`,
-                    c.numbersFixed && `${c.numbersFixed} numbers fixed (₹, commas)`,
-                    c.datesFixed && `${c.datesFixed} dates standardized`,
-                    c.blanksStandardized && `${c.blanksStandardized} “NA/-” values blanked`,
-                    c.renamedColumns.length && `${c.renamedColumns.length} column names tidied`,
-                  ].filter(Boolean);
+                  const notes = cleaningNotes(t);
                   return (
-                    <li key={t.name} className={`rounded-lg border bg-white p-3 text-sm ${preview?.table === t.name ? "border-blue-400" : "border-zinc-200"}`}>
-                      <div className="flex justify-between gap-2">
-                        <button className="font-mono font-medium text-left break-all hover:underline" onClick={() => showPreview(t.name)}>
-                          {t.name}
+                    <li key={t.name} className="py-2">
+                      <div className="flex items-center gap-3">
+                        <span className="grid place-items-center size-9 shrink-0 rounded-lg bg-emerald-50 text-emerald-600">
+                          {t.sheetUrl ? <Link2 className="size-4" /> : <FileSpreadsheet className="size-4" />}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="font-mono text-sm font-medium truncate">{t.name}</div>
+                          <div className="text-xs text-zinc-500 truncate">
+                            {t.rowCount.toLocaleString()} rows · {t.columns.length} columns
+                            {notes.length > 0 && <span className="text-emerald-700"> · auto-cleaned</span>}
+                          </div>
+                        </div>
+                        <button
+                          onClick={() => togglePreview(t.name)}
+                          title="Preview"
+                          className={`grid place-items-center size-8 rounded-lg hover:bg-zinc-100 ${preview?.table === t.name ? "text-indigo-600" : "text-zinc-500"}`}
+                        >
+                          <Eye className="size-4" />
                         </button>
-                        <button className="text-zinc-400 hover:text-red-600" title="Remove" onClick={() => removeTable(t.name)}>
-                          ✕
+                        <button
+                          onClick={() => removeTable(t.name)}
+                          title="Remove"
+                          className="grid place-items-center size-8 rounded-lg text-zinc-400 hover:bg-red-50 hover:text-red-600"
+                        >
+                          <X className="size-4" />
                         </button>
                       </div>
-                      <div className="text-xs text-zinc-500">
-                        {t.rowCount.toLocaleString()} rows · {t.columns.length} columns · {t.source}
-                      </div>
-                      {fixes.length > 0 && (
-                        <details className="mt-1 text-xs text-emerald-700">
-                          <summary className="cursor-pointer">✓ Auto-cleaned</summary>
-                          <ul className="list-disc ml-4 mt-1">
-                            {fixes.map((f) => (
-                              <li key={String(f)}>{f}</li>
-                            ))}
-                          </ul>
-                        </details>
+                      {preview?.table === t.name && (
+                        <div className="mt-2 space-y-2">
+                          {notes.length > 0 && (
+                            <ul className="flex flex-wrap gap-1.5">
+                              {notes.map((n) => (
+                                <li key={n} className="inline-flex items-center gap-1 rounded-full bg-emerald-50 text-emerald-800 text-[11px] px-2 py-0.5">
+                                  <CircleCheck className="size-3" /> {n}
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                          <DataTable columns={preview.result.columns} rows={preview.result.rows} limit={100} />
+                        </div>
                       )}
                     </li>
                   );
                 })}
               </ul>
-            </section>
-          )}
-        </aside>
+            )}
+          </div>
+        </section>
 
-        {/* Ask + results */}
-        <main className="p-6 space-y-6 min-w-0">
-          <section>
-            <h2 className="font-semibold mb-2">2. Ask a question in plain English</h2>
-            <form
-              className="flex gap-2"
-              onSubmit={(e) => {
+        {/* Answers, oldest first like a chat */}
+        {answers.length === 0 && ready && !asking && (
+          <div className="text-center py-6">
+            <span className="mx-auto grid place-items-center size-11 rounded-full bg-indigo-50 text-indigo-600 mb-2">
+              <Sparkles className="size-5" />
+            </span>
+            <p className="font-medium">Ask anything about your data</p>
+            <p className="text-sm text-zinc-500">Type a question below, in plain English. Try one of these:</p>
+            <div className="flex flex-wrap justify-center gap-2 mt-3">
+              {EXAMPLES.map((ex) => (
+                <button
+                  key={ex}
+                  onClick={() => ask(ex)}
+                  className="text-xs rounded-full border border-zinc-200 bg-white px-3 py-1.5 text-zinc-700 hover:border-indigo-300 hover:text-indigo-700"
+                >
+                  {ex}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        {!ready && !restoring && (
+          <p className="text-xs text-center text-zinc-500 px-6">
+            Your files stay on this device. Only column names and a few sample rows are sent to the AI to write the query.
+          </p>
+        )}
+
+        {answers.map((a) => (
+          <AnswerCard
+            key={a.id}
+            answer={a}
+            tables={tables}
+            email={email}
+            onRerun={(sql) => rerun(a.id, sql)}
+            onRemove={() => setAnswers((prev) => prev.filter((x) => x.id !== a.id))}
+          />
+        ))}
+
+        {asking && (
+          <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm">
+            <div className="flex items-center gap-2 text-sm text-zinc-600">
+              <LoaderCircle className="size-4 animate-spin text-indigo-600" /> Working out the answer…
+            </div>
+            <div className="mt-4 space-y-2 animate-pulse">
+              <div className="h-4 w-1/2 rounded bg-zinc-100" />
+              <div className="h-32 rounded-lg bg-zinc-100" />
+            </div>
+          </div>
+        )}
+        <div ref={bottom} />
+      </main>
+
+      {/* Question box, always at the bottom */}
+      <div className="fixed inset-x-0 bottom-14 sm:bottom-0 z-30 bg-gradient-to-t from-zinc-50 via-zinc-50/95 to-transparent pt-6 pb-3 sm:pb-5 px-4">
+        <form
+          className="max-w-3xl mx-auto flex items-end gap-2 rounded-2xl border border-zinc-200 bg-white shadow-lg shadow-zinc-200/60 p-2 focus-within:border-indigo-300 focus-within:ring-4 focus-within:ring-indigo-500/10"
+          onSubmit={(e) => {
+            e.preventDefault();
+            ask(question);
+          }}
+        >
+          <textarea
+            value={question}
+            onChange={(e) => setQuestion(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
                 ask(question);
-              }}
-            >
-              <input
-                value={question}
-                onChange={(e) => setQuestion(e.target.value)}
-                disabled={tables.length === 0 || asking}
-                placeholder={tables.length ? "e.g. Total sales by region for last month" : "Add data first"}
-                className="flex-1 rounded-lg border border-zinc-300 px-3 py-2 disabled:bg-zinc-100"
-              />
-              <button disabled={tables.length === 0 || asking || !question.trim()} className="rounded-lg bg-blue-600 text-white px-5 disabled:opacity-50">
-                {asking ? "Thinking…" : "Ask"}
-              </button>
-            </form>
-            {tables.length > 0 && answers.length === 0 && (
-              <div className="flex flex-wrap gap-2 mt-3">
-                {EXAMPLES.map((ex) => (
-                  <button key={ex} onClick={() => setQuestion(ex)} className="text-xs rounded-full border border-zinc-300 px-3 py-1 hover:bg-zinc-100">
-                    {ex}
-                  </button>
-                ))}
-              </div>
-            )}
-          </section>
-
-          {answers.map((a, i) => (
-            <AnswerCard key={answers.length - i} answer={a} tables={tables} email={email} onRerun={(sql) => rerun(i, sql)} />
-          ))}
-
-          {preview && (
-            <section>
-              <h2 className="font-semibold mb-2">
-                Preview: <span className="font-mono">{preview.table}</span>
-              </h2>
-              <DataTable columns={preview.result.columns} rows={preview.result.rows} limit={100} />
-            </section>
-          )}
-
-          {tables.length === 0 && !busy && (
-            <div className="text-zinc-500 text-sm border border-dashed border-zinc-300 rounded-lg p-8 text-center">
-              Your files stay on this computer. Only column names and a few sample rows per table are sent to the AI to write the query.
-            </div>
-          )}
-        </main>
+              }
+            }}
+            rows={1}
+            disabled={!ready}
+            placeholder={ready ? "Ask a question about your data…" : restoring ? "Loading your data…" : "Add data above to start"}
+            className="flex-1 resize-none bg-transparent px-2 py-2 text-[15px] leading-6 max-h-32 focus:outline-none disabled:text-zinc-400"
+          />
+          <button
+            disabled={!ready || asking || !question.trim()}
+            aria-label="Ask"
+            className="grid place-items-center size-10 shrink-0 rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 disabled:bg-zinc-200 disabled:text-zinc-400 transition"
+          >
+            {asking ? <LoaderCircle className="size-5 animate-spin" /> : <ArrowUp className="size-5" />}
+          </button>
+        </form>
       </div>
     </div>
   );
@@ -295,68 +468,93 @@ function AnswerCard({
   tables,
   email,
   onRerun,
+  onRemove,
 }: {
   answer: Answer;
   tables: TableInfo[];
   email: string | null;
   onRerun: (sql: string) => void;
+  onRemove: () => void;
 }) {
   const [sql, setSql] = useState(answer.sql);
   const [showSql, setShowSql] = useState(false);
+  const [showTable, setShowTable] = useState(answer.chart.type === "none");
   const [saving, setSaving] = useState(false);
+  const btn =
+    "inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50";
 
   return (
-    <section className="rounded-xl border border-zinc-200 bg-white p-5 space-y-4 shadow-sm">
-      <div>
-        <p className="text-xs text-zinc-500">You asked: {answer.question}</p>
-        <h3 className="text-lg font-semibold">{answer.title}</h3>
-        {answer.explanation && <p className="text-sm text-zinc-600 whitespace-pre-line">{answer.explanation}</p>}
+    <article className="space-y-2">
+      <div className="flex justify-end">
+        <p className="max-w-[85%] rounded-2xl rounded-br-md bg-indigo-600 text-white text-sm px-3.5 py-2">{answer.question}</p>
       </div>
-
-      {answer.error && <p className="text-sm text-red-600 bg-red-50 rounded-md p-3">{answer.error}</p>}
-
-      {answer.result && (
-        <>
-          <ResultChart spec={answer.chart} result={answer.result} />
-          <DataTable columns={answer.result.columns} rows={answer.result.rows} />
-        </>
-      )}
-
-      <div className="flex flex-wrap gap-2">
-        {answer.result && (
-          <button onClick={() => downloadExcel(answer.result!, answer.question, answer.sql)} className="rounded-md bg-emerald-600 text-white text-sm px-3 py-1.5">
-            ⬇ Download Excel
-          </button>
-        )}
-        {answer.result && !saving && (
-          <button onClick={() => setSaving(true)} className="rounded-md bg-blue-600 text-white text-sm px-3 py-1.5">
-            💾 Save as report
-          </button>
-        )}
-        {answer.sql && (
-          <button onClick={() => setShowSql((s) => !s)} className="rounded-md border border-zinc-300 text-sm px-3 py-1.5">
-            {showSql ? "Hide SQL" : "Show SQL"}
-          </button>
-        )}
-      </div>
-
-      {saving && answer.result && (
-        <SaveReportPanel
-          answer={{ ...answer, result: answer.result }}
-          tables={tables}
-          email={email}
-          onClose={() => setSaving(false)}
-        />
-      )}
-
-      {showSql && (
-        <div className="space-y-2">
-          <textarea value={sql} onChange={(e) => setSql(e.target.value)} rows={Math.min(14, sql.split("\n").length + 1)} className="w-full font-mono text-xs rounded-md border border-zinc-300 p-3 bg-zinc-50" />
-          <button onClick={() => onRerun(sql)} className="rounded-md bg-zinc-800 text-white text-sm px-3 py-1.5">
-            Run edited SQL
+      <section className="rounded-2xl border border-zinc-200 bg-white p-4 sm:p-5 space-y-4 shadow-sm">
+        <div className="flex justify-between gap-3">
+          <div className="min-w-0">
+            <h3 className="font-semibold text-[17px] leading-snug">{answer.title}</h3>
+            {answer.explanation && <p className="text-sm text-zinc-600 mt-1 whitespace-pre-line">{answer.explanation}</p>}
+          </div>
+          <button onClick={onRemove} title="Remove this answer" className="text-zinc-300 hover:text-zinc-600 h-fit">
+            <X className="size-4" />
           </button>
         </div>
-      )}
-    </section>
+
+        {answer.error && (
+          <p className="flex items-start gap-2 text-sm text-red-700 bg-red-50 rounded-lg p-3">
+            <TriangleAlert className="size-4 mt-0.5 shrink-0" /> {answer.error}
+          </p>
+        )}
+
+        {answer.result && (
+          <>
+            {answer.chart.type !== "none" && !showTable && <ResultChart spec={answer.chart} result={answer.result} />}
+            {(showTable || answer.chart.type === "none") && (
+              <DataTable columns={answer.result.columns} rows={answer.result.rows} />
+            )}
+          </>
+        )}
+
+        <div className="flex flex-wrap gap-2">
+          {answer.result && !saving && (
+            <button onClick={() => setSaving(true)} className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-700">
+              <Bookmark className="size-3.5" /> Save as report
+            </button>
+          )}
+          {answer.result && (
+            <button onClick={() => downloadExcel(answer.result!, answer.question, answer.sql)} className={btn}>
+              <Download className="size-3.5" /> Excel
+            </button>
+          )}
+          {answer.result && answer.chart.type !== "none" && (
+            <button onClick={() => setShowTable((s) => !s)} className={btn}>
+              <Table2 className="size-3.5" /> {showTable ? "Chart" : "Table"}
+            </button>
+          )}
+          {answer.sql && (
+            <button onClick={() => setShowSql((s) => !s)} className={btn}>
+              <CodeXml className="size-3.5" /> {showSql ? "Hide SQL" : "SQL"}
+            </button>
+          )}
+        </div>
+
+        {saving && answer.result && (
+          <SaveReportPanel answer={{ ...answer, result: answer.result }} tables={tables} email={email} onClose={() => setSaving(false)} />
+        )}
+
+        {showSql && (
+          <div className="space-y-2">
+            <textarea
+              value={sql}
+              onChange={(e) => setSql(e.target.value)}
+              rows={Math.min(14, sql.split("\n").length + 1)}
+              className="w-full font-mono text-xs rounded-lg border border-zinc-200 p-3 bg-zinc-50"
+            />
+            <button onClick={() => onRerun(sql)} className="rounded-lg bg-zinc-900 text-white text-xs font-medium px-3 py-1.5">
+              Run edited SQL
+            </button>
+          </div>
+        )}
+      </section>
+    </article>
   );
 }

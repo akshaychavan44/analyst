@@ -34,8 +34,8 @@ export default function ResetPasswordPage() {
   }
 
   return (
-    <main className="flex-1 flex items-center justify-center p-8">
-      <div className="w-full max-w-sm rounded-2xl border border-zinc-200 p-8 shadow-sm space-y-5">
+    <main className="flex-1 flex items-center justify-center p-4 sm:p-8 bg-zinc-50 min-h-dvh">
+      <div className="w-full max-w-sm rounded-2xl border border-zinc-200 bg-white p-6 sm:p-8 shadow-sm space-y-5">
         <h1 className="text-2xl font-bold text-center">Set a new password</h1>
         <form onSubmit={save} className="space-y-3">
           <input
@@ -46,7 +46,7 @@ export default function ResetPasswordPage() {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="New password (6+ characters)"
-            className="w-full rounded-lg border border-zinc-300 px-3 py-2.5"
+            className="w-full rounded-lg border border-zinc-200 px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400"
           />
           <input
             type="password"
@@ -56,11 +56,11 @@ export default function ResetPasswordPage() {
             value={confirm}
             onChange={(e) => setConfirm(e.target.value)}
             placeholder="Type it again"
-            className="w-full rounded-lg border border-zinc-300 px-3 py-2.5"
+            className="w-full rounded-lg border border-zinc-200 px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400"
           />
           <button
             disabled={busy}
-            className="w-full rounded-lg bg-blue-600 text-white px-4 py-2.5 font-medium hover:bg-blue-700 disabled:opacity-50"
+            className="w-full rounded-lg bg-indigo-600 text-white px-4 py-2.5 font-medium hover:bg-indigo-700 disabled:opacity-50"
           >
             {busy ? "Saving…" : "Save new password"}
           </button>

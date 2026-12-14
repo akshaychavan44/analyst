@@ -17,7 +17,7 @@ import {
 } from "recharts";
 import type { ChartSpec, QueryResult } from "@/lib/data/types";
 
-const COLORS = ["#2563eb", "#16a34a", "#ea580c", "#9333ea", "#0891b2", "#dc2626", "#ca8a04", "#4b5563"];
+const COLORS = ["#4f46e5", "#16a34a", "#ea580c", "#9333ea", "#0891b2", "#dc2626", "#ca8a04", "#4b5563"];
 
 /** Keeps the AI's chart choice only if it fits the actual result; otherwise guesses a sensible one. */
 export function resolveChart(spec: ChartSpec | null, result: QueryResult): ChartSpec {

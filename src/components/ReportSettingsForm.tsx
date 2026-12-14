@@ -10,7 +10,7 @@ export interface ReportSettings {
   recipients: string[];
 }
 
-const input = "w-full rounded-md border border-zinc-300 px-2 py-1.5 text-sm bg-white";
+const input = "w-full rounded-lg border border-zinc-200 px-2 py-1.5 text-sm bg-white";
 
 export function parseEmails(text: string): string[] {
   return text

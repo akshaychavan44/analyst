@@ -2,6 +2,7 @@
 
 import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { ChartColumn } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 
 type Mode = "signin" | "signup" | "link" | "reset";
@@ -94,16 +95,22 @@ function LoginCard() {
     <button
       type="button"
       onClick={() => switchMode(m)}
-      className={`flex-1 py-2 text-sm font-medium border-b-2 ${mode === m ? "border-blue-600 text-blue-700" : "border-transparent text-zinc-500"}`}
+      className={`flex-1 py-2 text-sm font-medium border-b-2 ${mode === m ? "border-indigo-600 text-indigo-700" : "border-transparent text-zinc-500"}`}
     >
       {label}
     </button>
   );
 
   return (
-    <main className="flex-1 flex items-center justify-center p-8">
-      <div className="w-full max-w-sm rounded-2xl border border-zinc-200 p-8 shadow-sm space-y-5">
-        <h1 className="text-2xl font-bold text-center">📊 Analyst</h1>
+    <main className="flex-1 flex items-center justify-center p-4 sm:p-8 bg-zinc-50 min-h-dvh">
+      <div className="w-full max-w-sm rounded-2xl border border-zinc-200 bg-white p-6 sm:p-8 shadow-sm space-y-5">
+        <div className="text-center space-y-2">
+          <span className="mx-auto grid place-items-center size-12 rounded-2xl bg-gradient-to-br from-indigo-500 to-blue-600 text-white shadow-md">
+            <ChartColumn className="size-6" strokeWidth={2.5} />
+          </span>
+          <h1 className="text-2xl font-semibold tracking-tight">Analyst</h1>
+          <p className="text-sm text-zinc-500">Your AI MIS analyst</p>
+        </div>
         {(mode === "link" || mode === "reset") && (
           <p className="text-sm text-zinc-600 text-center">
             {mode === "reset"
@@ -125,7 +132,7 @@ function LoginCard() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="you@example.com"
-            className="w-full rounded-lg border border-zinc-300 px-3 py-2.5"
+            className="w-full rounded-lg border border-zinc-200 px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400"
           />
           {(mode === "signin" || mode === "signup") && (
             <input
@@ -136,12 +143,12 @@ function LoginCard() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder={mode === "signup" ? "Choose a password (6+ characters)" : "Password"}
-              className="w-full rounded-lg border border-zinc-300 px-3 py-2.5"
+              className="w-full rounded-lg border border-zinc-200 px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400"
             />
           )}
           <button
             disabled={busy}
-            className="w-full rounded-lg bg-blue-600 text-white px-4 py-2.5 font-medium hover:bg-blue-700 disabled:opacity-50"
+            className="w-full rounded-lg bg-indigo-600 text-white px-4 py-2.5 font-medium hover:bg-indigo-700 disabled:opacity-50"
           >
             {busy
               ? "Please wait…"
@@ -150,7 +157,7 @@ function LoginCard() {
         </form>
         {mode === "signin" && (
           <p className="text-sm text-right -mt-2">
-            <button type="button" className="text-blue-600 hover:underline" onClick={() => switchMode("reset")}>
+            <button type="button" className="text-indigo-600 hover:underline" onClick={() => switchMode("reset")}>
               Forgot password?
             </button>
           </p>

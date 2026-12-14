@@ -81,7 +81,7 @@ export function SaveReportPanel({
           It now shows on your dashboard and re-runs on the latest data.{" "}
           {settings.schedule !== "none" && "It will also be emailed on schedule."}
         </p>
-        <Link href="/dashboard" className="inline-block mt-1 text-blue-700 underline">
+        <Link href="/dashboard" className="inline-block mt-1 text-indigo-700 underline">
           Open dashboard →
         </Link>
       </div>
@@ -89,7 +89,7 @@ export function SaveReportPanel({
   }
 
   return (
-    <div className="rounded-lg border border-blue-200 bg-blue-50/50 p-4 space-y-3">
+    <div className="rounded-lg border border-indigo-200 bg-indigo-50/40 p-4 space-y-3">
       <h4 className="font-semibold">Save as report</h4>
       <ReportSettingsForm value={settings} onChange={setSettings} emailsText={emailsText} onEmailsText={setEmailsText} />
       <p className="text-xs text-zinc-500">
@@ -98,10 +98,10 @@ export function SaveReportPanel({
       </p>
       {error && <p className="text-sm text-red-600">{error}</p>}
       <div className="flex gap-2">
-        <button onClick={save} disabled={Boolean(status)} className="rounded-md bg-blue-600 text-white text-sm px-4 py-1.5 disabled:opacity-60">
+        <button onClick={save} disabled={Boolean(status)} className="rounded-lg bg-indigo-600 text-white text-sm px-4 py-1.5 disabled:opacity-60">
           {status ?? "Save report"}
         </button>
-        <button onClick={onClose} disabled={Boolean(status)} className="rounded-md border border-zinc-300 text-sm px-3 py-1.5">
+        <button onClick={onClose} disabled={Boolean(status)} className="rounded-lg border border-zinc-200 text-sm px-3 py-1.5">
           Cancel
         </button>
       </div>
