@@ -4,7 +4,7 @@ import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 
-type Mode = "signin" | "signup" | "link";
+type Mode = "signin" | "signup" | "link" | "reset";
 
 const ERRORS: Record<string, string> = {
   "sign-in-failed": "That link didn't work. It may have expired or been opened in a different browser. Please try again.",
@@ -67,6 +67,12 @@ function LoginCard() {
           return;
         }
         setNotice(`Account created. Check ${email} for a confirmation link, then sign in.`);
+      } else if (mode === "reset") {
+        const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+          redirectTo: `${window.location.origin}/auth/callback?next=/reset-password`,
+        });
+        if (error) throw error;
+        setNotice(`If ${email} has an account, a reset link is on its way. Open it in this same browser.`);
       } else {
         const { error } = await supabase.auth.signInWithOtp({ email: email.trim(), options: { emailRedirectTo: redirect } });
         if (error) throw error;
@@ -78,14 +84,16 @@ function LoginCard() {
     setBusy(false);
   }
 
+  function switchMode(m: Mode) {
+    setMode(m);
+    setError(null);
+    setNotice(null);
+  }
+
   const tab = (m: Mode, label: string) => (
     <button
       type="button"
-      onClick={() => {
-        setMode(m);
-        setError(null);
-        setNotice(null);
-      }}
+      onClick={() => switchMode(m)}
       className={`flex-1 py-2 text-sm font-medium border-b-2 ${mode === m ? "border-blue-600 text-blue-700" : "border-transparent text-zinc-500"}`}
     >
       {label}
@@ -96,7 +104,14 @@ function LoginCard() {
     <main className="flex-1 flex items-center justify-center p-8">
       <div className="w-full max-w-sm rounded-2xl border border-zinc-200 p-8 shadow-sm space-y-5">
         <h1 className="text-2xl font-bold text-center">📊 Analyst</h1>
-        {mode !== "link" && (
+        {(mode === "link" || mode === "reset") && (
+          <p className="text-sm text-zinc-600 text-center">
+            {mode === "reset"
+              ? "Enter your email and we'll send you a link to set a new password."
+              : "Enter your email and we'll send you a one-time sign-in link."}
+          </p>
+        )}
+        {(mode === "signin" || mode === "signup") && (
           <div className="flex">
             {tab("signin", "Sign in")}
             {tab("signup", "Create account")}
@@ -112,7 +127,7 @@ function LoginCard() {
             placeholder="you@example.com"
             className="w-full rounded-lg border border-zinc-300 px-3 py-2.5"
           />
-          {mode !== "link" && (
+          {(mode === "signin" || mode === "signup") && (
             <input
               type="password"
               required
@@ -128,19 +143,28 @@ function LoginCard() {
             disabled={busy}
             className="w-full rounded-lg bg-blue-600 text-white px-4 py-2.5 font-medium hover:bg-blue-700 disabled:opacity-50"
           >
-            {busy ? "Please wait…" : mode === "signin" ? "Sign in" : mode === "signup" ? "Create account" : "Email me a sign-in link"}
+            {busy
+              ? "Please wait…"
+              : { signin: "Sign in", signup: "Create account", reset: "Send reset link", link: "Email me a sign-in link" }[mode]}
           </button>
         </form>
+        {mode === "signin" && (
+          <p className="text-sm text-right -mt-2">
+            <button type="button" className="text-blue-600 hover:underline" onClick={() => switchMode("reset")}>
+              Forgot password?
+            </button>
+          </p>
+        )}
         {notice && <p className="text-sm text-emerald-700 text-center">{notice}</p>}
         {error && <p className="text-sm text-red-600 text-center">{error}</p>}
         <p className="text-xs text-center text-zinc-500">
-          {mode === "link" ? (
-            <button type="button" className="underline" onClick={() => setMode("signin")}>
-              Use a password instead
+          {mode === "signin" || mode === "signup" ? (
+            <button type="button" className="underline" onClick={() => switchMode("link")}>
+              Sign in with an email link instead
             </button>
           ) : (
-            <button type="button" className="underline" onClick={() => setMode("link")}>
-              Forgot password? Email me a sign-in link
+            <button type="button" className="underline" onClick={() => switchMode("signin")}>
+              Back to sign in
             </button>
           )}
         </p>
