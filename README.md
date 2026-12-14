@@ -26,20 +26,20 @@ Saved reports (Supabase database) · scheduled email reports · dashboard · sim
 ## Setup (all free)
 
 1. **Gemini key:** go to https://aistudio.google.com/apikey and create a key.
-2. **Supabase project:** create one at https://supabase.com (free). In *Project Settings → API Keys* copy the
-   project URL and the *publishable* key.
+2. **Supabase project:** done. Its URL and publishable key are built into `src/lib/supabase/config.ts`.
 3. **Google sign-in:** in Google Cloud Console create an OAuth client (Web application) and add
    `https://<your-project>.supabase.co/auth/v1/callback` as an authorized redirect URI. Paste its client ID and
    secret in Supabase → *Authentication → Sign In / Providers → Google*. In Supabase → *Authentication → URL
    Configuration*, add your site URL (e.g. `https://your-app.vercel.app`) and `http://localhost:3000`.
-4. Copy `.env.example` to `.env.local` and fill it in. On Vercel, add the same variables in the project settings.
+4. Put the Gemini key in `.env.local` for local runs, and in Vercel → *Settings → Environment Variables* as
+   `GOOGLE_GENERATIVE_AI_API_KEY`. Never commit it.
 
 ```bash
 npm install
 npm run dev
 ```
 
-Without Supabase keys, `npm run dev` opens the workspace in **local test mode** (no sign-in) so you can try it.
+To try it locally before Google sign-in is set up, add `NEXT_PUBLIC_AUTH_BYPASS=1` to `.env.local`.
 Production always requires sign-in.
 
 ## Switching the AI model

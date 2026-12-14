@@ -1,13 +1,16 @@
-export const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
-export const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? "";
+// Public values (safe to commit): the project URL and the *publishable* key.
+// Environment variables override them, e.g. for a separate test project.
+export const supabaseUrl =
+  process.env.NEXT_PUBLIC_SUPABASE_URL || "https://izygwfufxikfnsjwfhsb.supabase.co";
+export const supabaseKey =
+  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "sb_publishable_9wFDGFGJ1SzCEsve9QFBsA_KpxK-qjl";
 
 /** True when the Supabase project keys are set. */
 export const supabaseConfigured = Boolean(supabaseUrl && supabaseKey);
 
 /**
- * Sign-in is skipped only on a local dev machine without Supabase keys,
- * so the app can be tried before any accounts exist. Production always
- * requires sign-in.
+ * Set NEXT_PUBLIC_AUTH_BYPASS=1 on a local dev machine to skip sign-in while
+ * testing. It never applies in production.
  */
 export const authBypass =
-  !supabaseConfigured && process.env.NODE_ENV !== "production";
+  process.env.NEXT_PUBLIC_AUTH_BYPASS === "1" && process.env.NODE_ENV !== "production";
