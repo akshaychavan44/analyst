@@ -66,7 +66,8 @@ export const POST = withUser(async (user, request: NextRequest) => {
         error = e instanceof Error ? e.message : String(e);
       }
     }
-    for (const i of s.issues) {
+    // Save each problem side by side (not one after another) so a long list doesn't take half a minute.
+    await Promise.all(s.issues.map(async (i) => {
       // Same problem already open for this table? Update it instead of adding a duplicate.
       const sample = sql.json(i.rows.slice(0, 50).map((r) => ({ row: r.row, value: r.value, note: r.note })));
       const [existing] = await sql`
@@ -82,7 +83,7 @@ export const POST = withUser(async (user, request: NextRequest) => {
           values (${user.id}, ${table}, ${source}, ${i.kind}, ${i.column}, ${i.title}, ${i.advice}, ${i.count}, ${sample},
             ${s.name}, ${s.email.toLowerCase()}, ${s.team}, ${note}, ${sent ? sql`now()` : null})`;
       }
-    }
+    }));
     const body = `Problems found in ${table}:\n\n${s.issues.map((i) => `- ${i.title} (${i.count} rows): ${i.advice}`).join("\n")}${note ? `\n\n${note}` : ""}`;
     results.push({
       email: s.email,

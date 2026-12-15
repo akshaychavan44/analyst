@@ -74,6 +74,9 @@ function cleaningNotes(t: TableInfo): string[] {
     c.numbersFixed && `${c.numbersFixed} numbers fixed (₹, commas)`,
     c.datesFixed && `${c.datesFixed} dates standardized`,
     c.blanksStandardized && `${c.blanksStandardized} “NA/-” values blanked`,
+    c.totalRowsRemoved && `${c.totalRowsRemoved} “Total” row${c.totalRowsRemoved > 1 ? "s" : ""} removed (so sums aren't doubled)`,
+    c.spellingsUnified &&
+      `${c.spellingsUnified} spellings made the same${c.spellingExamples?.length ? ` (e.g. ${c.spellingExamples.join(", ")})` : ""}`,
     c.renamedColumns.length && `${c.renamedColumns.length} column names tidied`,
   ].filter(Boolean) as string[];
 }

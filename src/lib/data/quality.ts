@@ -313,7 +313,7 @@ export function checkQuality(
             severity: "medium",
             column: col,
             title: `“${col}” has the same name written in different ways`,
-            advice: "These are counted as separate groups in reports. Use one spelling everywhere.",
+            advice: "Analyst already treats them as one in reports, but other files and tools won't. Use one spelling everywhere.",
           },
           hits,
         );

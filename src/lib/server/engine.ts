@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import Papa from "papaparse";
 import { DuckDBInstance, type DuckDBConnection } from "@duckdb/node-api";
-import { cleanGrid } from "@/lib/data/clean";
+import { cleanGrid, unifySpellings } from "@/lib/data/clean";
 import { SHEET_MAX_BYTES, sheetExportUrl } from "@/lib/data/sheet-url";
 import { checkReadOnly, stripSemicolon } from "@/lib/data/sql-guard";
 import type { Cell, QueryResult } from "@/lib/data/types";
@@ -45,6 +45,7 @@ async function sheetCsv(sheetUrl: string): Promise<string> {
   if (text.length > SHEET_MAX_BYTES) throw new Error("The Google Sheet is too large.");
   const grid = Papa.parse<string[]>(text.replace(/^﻿/, ""), { skipEmptyLines: false }).data as Cell[][];
   const { columns, rows } = cleanGrid(grid);
+  unifySpellings(columns, rows);
   if (!columns.length) throw new Error("The Google Sheet is empty.");
   return Papa.unparse({ fields: columns, data: rows.map((r) => r.map((v) => (v === null ? "" : v))) });
 }

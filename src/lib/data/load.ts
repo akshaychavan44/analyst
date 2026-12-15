@@ -1,7 +1,7 @@
 "use client";
 
 import Papa from "papaparse";
-import { cleanGrid, toIdentifier, uniqueName } from "./clean";
+import { cleanGrid, toIdentifier, unifySpellings, uniqueName } from "./clean";
 import { execute, getDb, quoteIdent, runQuery } from "./duckdb";
 import { checkQuality } from "./quality";
 import type { Cell, TableInfo } from "./types";
@@ -54,6 +54,12 @@ function parseCsv(text: string): Grid {
 async function createTable(name: string, source: string, grid: Grid, taken: Set<string>): Promise<TableInfo | null> {
   const { columns, rows, report, sourceRows, duplicates } = cleanGrid(grid);
   if (columns.length === 0) return null;
+  // Check the data as the file has it (so the team still hears about "west" vs "West")…
+  const quality = checkQuality(columns, rows, { sourceRows, duplicates });
+  // …then make those spellings the same so reports don't split one group into several.
+  const unified = unifySpellings(columns, rows);
+  report.spellingsUnified = unified.changed;
+  report.spellingExamples = unified.examples;
 
   const tableName = uniqueName(toIdentifier(name, "data"), taken);
   const csv = Papa.unparse({ fields: columns, data: rows.map((r) => r.map((v) => (v === null ? "" : v))) });
@@ -71,7 +77,7 @@ async function createTable(name: string, source: string, grid: Grid, taken: Set<
     rowCount: rows.length,
     columns: desc.rows.map((r) => ({ name: String(r.column_name), type: String(r.column_type) })),
     cleaning: report,
-    quality: checkQuality(columns, rows, { sourceRows, duplicates }),
+    quality,
   };
 }
 

@@ -29,7 +29,7 @@ export function CombinePanel({
 
   // Append
   const [picked, setPicked] = useState<string[]>([]);
-  const [appendName, setAppendName] = useState("all_departments");
+  const [appendName, setAppendName] = useState("combined_data");
 
   // Lookup
   const [base, setBase] = useState(tables[0]?.name ?? "");
@@ -118,7 +118,7 @@ export function CombinePanel({
           ).map(([m, Icon, title, sub]) => (
             <button
               key={m}
-              onClick={() => setMode(m)}
+              onClick={() => { setMode(m); setResult(null); setError(null); }}
               className={`text-left rounded-xl border p-3 transition ${mode === m ? "border-indigo-400 bg-indigo-50/60 ring-2 ring-indigo-500/10" : "border-zinc-200 hover:border-zinc-300"}`}
             >
               <span className="flex items-center gap-1.5 text-sm font-medium">

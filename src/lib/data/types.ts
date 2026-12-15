@@ -31,6 +31,11 @@ export interface CleaningReport {
   numbersFixed: number;
   datesFixed: number;
   blanksStandardized: number;
+  /** "Total" / "Grand Total" rows dropped (older saved tables don't have this). */
+  totalRowsRemoved?: number;
+  /** Cells whose spelling was made the same as the rest of the column, e.g. "west" → "West". */
+  spellingsUnified?: number;
+  spellingExamples?: string[];
 }
 
 export interface QueryResult {

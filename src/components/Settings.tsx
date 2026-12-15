@@ -109,7 +109,7 @@ export function Settings({ email }: { email: string | null }) {
             <Clock className="size-4 mt-0.5 shrink-0 text-zinc-400" />
             <p>
               Scheduled reports and alerts go out once a day at about 8 AM (India time). Choose who gets each report, and how
-              often, from <b>Dashboard → Schedule</b>.
+              often, from <b>Dashboard → Edit & schedule</b>.
             </p>
           </div>
         </Card>
