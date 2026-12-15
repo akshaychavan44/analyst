@@ -22,6 +22,8 @@ const requestSchema = z.object({
   previous: z
     .object({ sql: z.string().max(10000), error: z.string().max(2000) })
     .optional(),
+  /** Likely links between tables (shared columns), to help questions that combine files. */
+  links: z.array(z.string().max(500)).max(30).optional(),
   /** A saved report format to follow: same layout, adapted to the current data. */
   template: z
     .object({ title: z.string().max(200), sql: z.string().max(20000), notes: z.string().max(5000) })
@@ -57,6 +59,13 @@ SQL rules:
 - Round money and averages to 2 decimals. Sort results in a useful order.
 - Add LIMIT 1000 unless the question needs every row.
 - Text matching should be case-insensitive (ILIKE or lower()).
+- Combining files: when the question needs data from more than one table (e.g. sales file + customer master,
+  or one sheet per department/branch), combine them in the query.
+  * Same kind of data in several tables: stack with UNION ALL BY NAME and add a column saying which table each row came from.
+  * Lookup (like Excel VLOOKUP/XLOOKUP): LEFT JOIN the lookup table on the matching key so no main rows are lost.
+    Compare keys as lower(trim(CAST(col AS VARCHAR))) on both sides, since IDs are often typed differently.
+    If the lookup table may repeat a key, first keep one row per key (QUALIFY row_number() OVER (PARTITION BY key) = 1).
+  * "Which X are missing from Y" / reconciliation: LEFT JOIN ... WHERE right key IS NULL, or FULL OUTER JOIN to compare both sides.
 - Chart: "line" for trends over time, "bar" for comparing categories, "pie" only for shares of a whole with at most 8 slices, "none" for single values or detailed lists.`;
 
 export async function POST(request: NextRequest) {
@@ -68,7 +77,7 @@ export async function POST(request: NextRequest) {
   if (!parsed.success) {
     return NextResponse.json({ error: "Invalid request." }, { status: 400 });
   }
-  const { question, tables, previous, template } = parsed.data;
+  const { question, tables, previous, template, links } = parsed.data;
 
   const schemaText = tables
     .map(
@@ -79,7 +88,8 @@ export async function POST(request: NextRequest) {
     )
     .join("\n\n");
 
-  let prompt = `Today is ${new Date().toISOString().slice(0, 10)}.\n\n${schemaText}\n\nQuestion: ${question}`;
+  const linkText = links?.length ? `\n\nHow the tables seem to connect:\n- ${links.join("\n- ")}` : "";
+  let prompt = `Today is ${new Date().toISOString().slice(0, 10)}.\n\n${schemaText}${linkText}\n\nQuestion: ${question}`;
   if (template) {
     prompt += `\n\nThis is a saved report format called "${template.title}". Produce the same report layout (same kind of columns, grouping, sorting and chart) on the data above. Table and column names may differ from the format: map them to the closest matching ones.${template.sql ? `\nThe format's SQL was: ${template.sql}` : ""}${template.notes ? `\nThe format's notes: ${template.notes}` : ""}`;
   }

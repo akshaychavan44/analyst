@@ -6,6 +6,7 @@ import {
   Bookmark,
   CircleCheck,
   CodeXml,
+  Combine,
   Database,
   Download,
   Eye,
@@ -17,6 +18,7 @@ import {
   ShieldCheck,
   Sparkles,
   Table2,
+  TableProperties,
   TriangleAlert,
   Upload,
   X,
@@ -33,6 +35,8 @@ import { AppHeader } from "./AppHeader";
 import { SaveReportPanel } from "./SaveReportPanel";
 import { QualityPanel } from "./QualityPanel";
 import { FormatPicker, type ReportFormat } from "./FormatPicker";
+import { CombinePanel } from "./CombinePanel";
+import { linkHints, tableFromQuery } from "@/lib/data/combine";
 
 interface Answer {
   id: string;
@@ -79,6 +83,7 @@ export function Workspace({ email }: { email: string | null }) {
   const [preview, setPreview] = useState<{ table: string; result: QueryResult } | null>(null);
   const [checkOpen, setCheckOpen] = useState<string | null>(null);
   const [formatsOpen, setFormatsOpen] = useState(false);
+  const [combineOpen, setCombineOpen] = useState(false);
   const [formatHighlight, setFormatHighlight] = useState<string | null>(null);
   const [question, setQuestion] = useState("");
   const [answers, setAnswers] = useState<Answer[]>([]);
@@ -134,6 +139,12 @@ export function Workspace({ email }: { email: string | null }) {
     }
   }
 
+  /** Adds a table made inside the app (combined data, a kept answer) and keeps it on this device. */
+  async function addMadeTable(t: TableInfo) {
+    setTables((prev) => [...prev, t]);
+    await rememberTable(t);
+  }
+
   async function onFiles(files: FileList | null) {
     if (!files) return;
     for (const file of Array.from(files)) {
@@ -170,6 +181,7 @@ export function Workspace({ email }: { email: string | null }) {
       question: q,
       previous,
       template: format ? { title: format.title, sql: format.sql, notes: format.notes } : undefined,
+      links: linkHints(tables),
       tables: await Promise.all(
         tables.map(async (t) => ({
           name: t.name,
@@ -276,6 +288,14 @@ export function Workspace({ email }: { email: string | null }) {
             </div>
             {ready && (
               <div className="flex gap-1.5">
+                {tables.length > 1 && (
+                  <button
+                    onClick={() => setCombineOpen((o) => !o)}
+                    className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium hover:bg-zinc-50 ${combineOpen ? "border-indigo-300 text-indigo-700" : "border-zinc-200 text-zinc-700"}`}
+                  >
+                    <Combine className="size-3.5" /> Combine
+                  </button>
+                )}
                 <button
                   onClick={() => setSheetOpen((o) => !o)}
                   className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 px-2.5 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
@@ -430,6 +450,15 @@ export function Workspace({ email }: { email: string | null }) {
           </div>
         </section>
 
+        {combineOpen && tables.length > 1 && (
+          <CombinePanel
+            tables={tables}
+            taken={taken}
+            onDone={(t) => addMadeTable(t)}
+            onClose={() => setCombineOpen(false)}
+          />
+        )}
+
         {formatsOpen && (
           <FormatPicker
             highlight={formatHighlight}
@@ -481,6 +510,11 @@ export function Workspace({ email }: { email: string | null }) {
             tables={tables}
             email={email}
             onRerun={(sql) => rerun(a.id, sql)}
+            onKeep={async () => {
+              const t = await tableFromQuery(a.sql, a.title, taken.current);
+              await addMadeTable(t);
+              return t.name;
+            }}
             onRemove={() => setAnswers((prev) => prev.filter((x) => x.id !== a.id))}
           />
         ))}
@@ -550,18 +584,21 @@ function AnswerCard({
   tables,
   email,
   onRerun,
+  onKeep,
   onRemove,
 }: {
   answer: Answer;
   tables: TableInfo[];
   email: string | null;
   onRerun: (sql: string) => void;
+  onKeep: () => Promise<string>;
   onRemove: () => void;
 }) {
   const [sql, setSql] = useState(answer.sql);
   const [showSql, setShowSql] = useState(false);
   const [showTable, setShowTable] = useState(answer.chart.type === "none");
   const [saving, setSaving] = useState(false);
+  const [kept, setKept] = useState<string | null>(null);
   const btn =
     "inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50";
 
@@ -607,6 +644,22 @@ function AnswerCard({
               <Download className="size-3.5" /> Excel
             </button>
           )}
+          {answer.result && answer.sql && (
+            <button
+              onClick={async () => {
+                try {
+                  setKept(`Saved as table “${await onKeep()}”. You can now ask about it, combine it, or check it.`);
+                } catch (e) {
+                  setKept(e instanceof Error ? e.message : String(e));
+                }
+              }}
+              disabled={Boolean(kept)}
+              title="Keep this result as a new table (for example, a merged file)"
+              className={btn}
+            >
+              <TableProperties className="size-3.5" /> Keep as table
+            </button>
+          )}
           {answer.result && answer.chart.type !== "none" && (
             <button onClick={() => setShowTable((s) => !s)} className={btn}>
               <Table2 className="size-3.5" /> {showTable ? "Chart" : "Table"}
@@ -618,6 +671,8 @@ function AnswerCard({
             </button>
           )}
         </div>
+
+        {kept && <p className="text-xs text-emerald-800 bg-emerald-50 rounded-lg px-2.5 py-1.5">{kept}</p>}
 
         {saving && answer.result && (
           <SaveReportPanel answer={{ ...answer, result: answer.result }} tables={tables} email={email} onClose={() => setSaving(false)} />
