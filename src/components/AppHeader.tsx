@@ -2,14 +2,15 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { ChartColumn, LayoutDashboard, LogOut, MessageSquareText, Settings } from "lucide-react";
+import { ChartColumn, LayoutDashboard, LogOut, MessageSquareText, Settings, Users } from "lucide-react";
 import { clearDevice } from "@/lib/data/session";
 
-type Page = "workspace" | "dashboard" | "settings";
+type Page = "workspace" | "dashboard" | "team" | "records" | "settings";
 
 const NAV: { href: string; label: string; page: Page; Icon: typeof Settings }[] = [
   { href: "/workspace", label: "Ask", page: "workspace", Icon: MessageSquareText },
   { href: "/dashboard", label: "Dashboard", page: "dashboard", Icon: LayoutDashboard },
+  { href: "/team", label: "Team", page: "team", Icon: Users },
   { href: "/settings", label: "Settings", page: "settings", Icon: Settings },
 ];
 
@@ -100,7 +101,7 @@ export function AppHeader({ email, active }: { email: string | null; active: Pag
         <div className="mx-auto max-w-6xl h-14 px-4 flex items-center justify-between gap-4">
           <Logo />
           <nav className="hidden sm:flex items-center gap-1 rounded-lg bg-zinc-100 p-1">
-            {NAV.slice(0, 2).map(({ href, label, page, Icon }) => (
+            {NAV.filter((n) => n.page !== "settings").map(({ href, label, page, Icon }) => (
               <Link
                 key={href}
                 href={href}
@@ -118,7 +119,7 @@ export function AppHeader({ email, active }: { email: string | null; active: Pag
 
       {/* Phone: app-style tab bar at the bottom */}
       <nav className="sm:hidden fixed bottom-0 inset-x-0 z-40 border-t border-zinc-200 bg-white/95 backdrop-blur pb-[env(safe-area-inset-bottom)]">
-        <div className="grid grid-cols-3 h-14">
+        <div className="grid h-14" style={{ gridTemplateColumns: `repeat(${NAV.length}, minmax(0, 1fr))` }}>
           {NAV.map(({ href, label, page, Icon }) => (
             <Link
               key={href}

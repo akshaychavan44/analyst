@@ -1,10 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronDown, ChevronRight, CircleCheck, Download, ShieldCheck, TriangleAlert } from "lucide-react";
+import { ChevronDown, ChevronRight, CircleCheck, Download, Send, ShieldCheck, TriangleAlert } from "lucide-react";
 import { KIND_LABEL, type QualityIssue, type QualityReport } from "@/lib/data/quality";
 import { downloadQualityExcel } from "@/lib/data/quality-export";
 import type { TableInfo } from "@/lib/data/types";
+import { SendIssuesPanel } from "./SendIssuesPanel";
 
 const BADGE = {
   high: "bg-red-50 text-red-700 border-red-200",
@@ -16,6 +17,7 @@ const PRIORITY = { high: "Fix first", medium: "Check", low: "Have a look" } as c
 /** The data check (discrepancy report) for one table: problems, counts, affected rows, Excel download. */
 export function QualityPanel({ table, report }: { table: TableInfo; report: QualityReport }) {
   const [busy, setBusy] = useState(false);
+  const [sending, setSending] = useState(false);
   const clean = report.issues.length === 0;
   const bar = report.score >= 95 ? "bg-emerald-500" : report.score >= 80 ? "bg-amber-500" : "bg-red-500";
 
@@ -32,6 +34,15 @@ export function QualityPanel({ table, report }: { table: TableInfo; report: Qual
               : `${report.issues.length} kind${report.issues.length > 1 ? "s" : ""} of problem · ${report.affectedRows.toLocaleString()} of ${report.rowsChecked.toLocaleString()} rows need a look`}
           </p>
         </div>
+        <div className="flex flex-wrap gap-1.5">
+        {!clean && (
+          <button
+            onClick={() => setSending((s) => !s)}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-indigo-700"
+          >
+            <Send className="size-3.5" /> Send to team
+          </button>
+        )}
         <button
           onClick={async () => {
             setBusy(true);
@@ -46,7 +57,10 @@ export function QualityPanel({ table, report }: { table: TableInfo; report: Qual
         >
           <Download className="size-3.5" /> {busy ? "Preparing…" : "Download report (Excel)"}
         </button>
+        </div>
       </div>
+
+      {sending && <SendIssuesPanel table={table} report={report} onClose={() => setSending(false)} />}
 
       <div>
         <div className="flex justify-between text-[11px] text-zinc-500 mb-1">

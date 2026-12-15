@@ -79,10 +79,72 @@ create table if not exists public.alerts (
 );
 create index if not exists alerts_report_idx on public.alerts (report_id);
 
+-- Who looks after which data: problems in a matching table/column are sent to this person.
+create table if not exists public.team_owners (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null,
+  name text not null,
+  email text not null,
+  team text not null default '',
+  table_match text not null default '',
+  column_match text not null default '',
+  created_at timestamptz not null default now()
+);
+create index if not exists team_owners_user_idx on public.team_owners (user_id);
+
+-- Problems from the data check that were sent to someone to fix (open / fixed tracker).
+create table if not exists public.issue_tasks (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null,
+  table_name text not null,
+  source text not null default '',
+  kind text not null,
+  column_name text,
+  title text not null,
+  advice text not null default '',
+  row_count integer not null default 0,
+  sample jsonb not null default '[]',
+  owner_name text not null default '',
+  owner_email text not null,
+  team text not null default '',
+  note text not null default '',
+  status text not null default 'open' check (status in ('open','fixed')),
+  fixed_how text,
+  sent_at timestamptz,
+  reminded_at timestamptz,
+  fixed_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create index if not exists issue_tasks_user_idx on public.issue_tasks (user_id, status);
+
+-- Customer / employee records (Phase 3): a list has its own fields, each record is one row.
+create table if not exists public.record_lists (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null,
+  name text not null,
+  kind text not null default 'other',
+  fields jsonb not null default '[]',
+  created_at timestamptz not null default now(),
+  unique (user_id, name)
+);
+create table if not exists public.records (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null,
+  list_id uuid not null references public.record_lists(id) on delete cascade,
+  data jsonb not null default '{}',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists records_list_idx on public.records (list_id);
+
 -- Only the server (which checks who is signed in) may read or write these tables.
 alter table public.datasets enable row level security;
 alter table public.reports enable row level security;
 alter table public.alerts enable row level security;
+alter table public.team_owners enable row level security;
+alter table public.issue_tasks enable row level security;
+alter table public.record_lists enable row level security;
+alter table public.records enable row level security;
 `;
 
 /** Creates the tables on first use. Safe to run many times. */

@@ -37,6 +37,8 @@ import { QualityPanel } from "./QualityPanel";
 import { FormatPicker, type ReportFormat } from "./FormatPicker";
 import { CombinePanel } from "./CombinePanel";
 import { linkHints, tableFromQuery } from "@/lib/data/combine";
+import { api } from "@/lib/reports/client";
+import { issueKey } from "@/lib/team/types";
 
 interface Answer {
   id: string;
@@ -84,6 +86,7 @@ export function Workspace({ email }: { email: string | null }) {
   const [checkOpen, setCheckOpen] = useState<string | null>(null);
   const [formatsOpen, setFormatsOpen] = useState(false);
   const [combineOpen, setCombineOpen] = useState(false);
+  const [trackerNote, setTrackerNote] = useState<string | null>(null);
   const [formatHighlight, setFormatHighlight] = useState<string | null>(null);
   const [question, setQuestion] = useState("");
   const [answers, setAnswers] = useState<Answer[]>([]);
@@ -130,6 +133,7 @@ export function Workspace({ email }: { email: string | null }) {
       const flagged = added.find((t) => t.quality && t.quality.issues.length > 0);
       if (flagged) setCheckOpen(flagged.name);
       for (const t of added) await rememberTable(t);
+      syncTracker(added);
       return true;
     } catch (e) {
       setLoadError(e instanceof Error ? e.message : String(e));
@@ -137,6 +141,27 @@ export function Workspace({ email }: { email: string | null }) {
     } finally {
       setBusy(null);
     }
+  }
+
+  /**
+   * Problems sent to the team earlier that are gone from a re-uploaded file are marked fixed
+   * on the tracker automatically. Best effort and silent apart from a short note.
+   */
+  async function syncTracker(added: TableInfo[]) {
+    let fixed = 0;
+    for (const t of added) {
+      if (!t.quality) continue;
+      try {
+        const out = await api<{ fixed: number }>("/api/issues/sync", {
+          method: "POST",
+          body: JSON.stringify({ table: t.name, source: t.source, keys: t.quality.issues.map((i) => issueKey(i.kind, i.column)) }),
+        });
+        fixed += out.fixed;
+      } catch {
+        /* tracker not reachable: ignore */
+      }
+    }
+    if (fixed) setTrackerNote(`${fixed} problem${fixed > 1 ? "s" : ""} sent to the team earlier ${fixed > 1 ? "are" : "is"} now fixed in this file, so ${fixed > 1 ? "they were" : "it was"} ticked off on the Team page.`);
   }
 
   /** Adds a table made inside the app (combined data, a kept answer) and keeps it on this device. */
@@ -368,6 +393,11 @@ export function Workspace({ email }: { email: string | null }) {
             {busy && (
               <p className="flex items-center gap-2 text-sm text-indigo-700">
                 <LoaderCircle className="size-4 animate-spin" /> {busy}
+              </p>
+            )}
+            {trackerNote && (
+              <p className="flex items-start gap-2 text-sm text-emerald-800 bg-emerald-50 rounded-lg p-2.5">
+                <CircleCheck className="size-4 mt-0.5 shrink-0" /> {trackerNote}
               </p>
             )}
             {loadError && (

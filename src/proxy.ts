@@ -2,7 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { authBypass, supabaseConfigured, supabaseKey, supabaseUrl } from "@/lib/supabase/config";
 
-const PROTECTED = ["/workspace", "/dashboard", "/settings"];
+const PROTECTED = ["/workspace", "/dashboard", "/team", "/records", "/settings"];
 
 export async function proxy(request: NextRequest) {
   const isProtected = PROTECTED.some((p) => request.nextUrl.pathname.startsWith(p));
