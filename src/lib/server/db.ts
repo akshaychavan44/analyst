@@ -60,6 +60,8 @@ create table if not exists public.reports (
   last_error text,
   created_at timestamptz not null default now()
 );
+-- Tables that come from a records list (customers/employees) are read live from the database.
+alter table public.datasets add column if not exists records_list_id uuid;
 create index if not exists reports_user_idx on public.reports (user_id);
 -- Notes / documentation kept with each report (what it is for, data source, how numbers are worked out).
 alter table public.reports add column if not exists notes text not null default '';

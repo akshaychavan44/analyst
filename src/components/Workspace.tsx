@@ -7,6 +7,7 @@ import {
   CircleCheck,
   CodeXml,
   Combine,
+  Contact,
   Database,
   Download,
   Eye,
@@ -39,6 +40,8 @@ import { CombinePanel } from "./CombinePanel";
 import { linkHints, tableFromQuery } from "@/lib/data/combine";
 import { api } from "@/lib/reports/client";
 import { issueKey } from "@/lib/team/types";
+import { loadRecordsTable } from "@/lib/records/client";
+import type { RecordList } from "@/lib/records/fields";
 
 interface Answer {
   id: string;
@@ -87,6 +90,8 @@ export function Workspace({ email }: { email: string | null }) {
   const [formatsOpen, setFormatsOpen] = useState(false);
   const [combineOpen, setCombineOpen] = useState(false);
   const [trackerNote, setTrackerNote] = useState<string | null>(null);
+  const [recordsOpen, setRecordsOpen] = useState(false);
+  const [recordLists, setRecordLists] = useState<RecordList[] | null>(null);
   const [formatHighlight, setFormatHighlight] = useState<string | null>(null);
   const [question, setQuestion] = useState("");
   const [answers, setAnswers] = useState<Answer[]>([]);
@@ -106,7 +111,14 @@ export function Workspace({ email }: { email: string | null }) {
       setAnswers((prev) => (prev.length ? prev : oldAnswers));
       setRestoring(false);
       // Opened from the dashboard's "Use as format": show the format list with that report picked out.
-      const formatId = new URLSearchParams(window.location.search).get("format");
+      const params = new URLSearchParams(window.location.search);
+      // Opened from Records' "Ask AI": load that list as a table.
+      const recordsId = params.get("records");
+      if (recordsId) {
+        window.history.replaceState(null, "", "/workspace");
+        addRecords(recordsId);
+      }
+      const formatId = params.get("format");
       if (formatId) {
         setFormatHighlight(formatId);
         setFormatsOpen(true);
@@ -116,6 +128,8 @@ export function Workspace({ email }: { email: string | null }) {
     return () => {
       live = false;
     };
+    // Runs once when the page opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -162,6 +176,27 @@ export function Workspace({ email }: { email: string | null }) {
       }
     }
     if (fixed) setTrackerNote(`${fixed} problem${fixed > 1 ? "s" : ""} sent to the team earlier ${fixed > 1 ? "are" : "is"} now fixed in this file, so ${fixed > 1 ? "they were" : "it was"} ticked off on the Team page.`);
+  }
+
+  async function toggleRecords() {
+    setRecordsOpen((o) => !o);
+    if (!recordLists) {
+      try {
+        setRecordLists((await api<{ lists: RecordList[] }>("/api/records")).lists);
+      } catch (e) {
+        setLoadError(e instanceof Error ? e.message : String(e));
+      }
+    }
+  }
+
+  /** Loads a customer/employee records list as a table (replacing an older copy of it). */
+  async function addRecords(listId: string) {
+    setRecordsOpen(false);
+    await addTables(async () => {
+      const t = await loadRecordsTable(listId, taken.current);
+      setTables((prev) => prev.filter((p) => p.name !== t.name));
+      return [t];
+    }, "Loading records…");
   }
 
   /** Adds a table made inside the app (combined data, a kept answer) and keeps it on this device. */
@@ -322,6 +357,12 @@ export function Workspace({ email }: { email: string | null }) {
                   </button>
                 )}
                 <button
+                  onClick={toggleRecords}
+                  className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium hover:bg-zinc-50 ${recordsOpen ? "border-indigo-300 text-indigo-700" : "border-zinc-200 text-zinc-700"}`}
+                >
+                  <Contact className="size-3.5" /> Records
+                </button>
+                <button
                   onClick={() => setSheetOpen((o) => !o)}
                   className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 px-2.5 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
                 >
@@ -389,7 +430,34 @@ export function Workspace({ email }: { email: string | null }) {
             {(sheetOpen || (!ready && !restoring)) && (
               <p className="text-xs text-zinc-500 -mt-1">The sheet must be shared as “Anyone with the link”.</p>
             )}
+            {!ready && !restoring && !recordsOpen && (
+              <button onClick={toggleRecords} className="inline-flex items-center gap-1.5 text-xs font-medium text-indigo-700 hover:underline">
+                <Contact className="size-3.5" /> Or use your customer / employee records
+              </button>
+            )}
 
+            {recordsOpen && (
+              <div className="rounded-lg border border-zinc-200 p-2.5 space-y-2">
+                <p className="text-xs text-zinc-500">Add a records list as a table, to ask about it or combine it with your files:</p>
+                {!recordLists && <LoaderCircle className="size-4 animate-spin text-zinc-400" />}
+                {recordLists && recordLists.length === 0 && (
+                  <p className="text-xs text-zinc-600">
+                    No lists yet. Create one on the <a href="/records" className="text-indigo-700 underline">Records page</a>.
+                  </p>
+                )}
+                <div className="flex flex-wrap gap-1.5">
+                  {recordLists?.map((l) => (
+                    <button
+                      key={l.id}
+                      onClick={() => addRecords(l.id)}
+                      className="rounded-full border border-zinc-200 px-2.5 py-1 text-xs hover:border-indigo-300 hover:text-indigo-700"
+                    >
+                      {l.name} · {l.count ?? 0}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
             {busy && (
               <p className="flex items-center gap-2 text-sm text-indigo-700">
                 <LoaderCircle className="size-4 animate-spin" /> {busy}

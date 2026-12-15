@@ -51,7 +51,7 @@ export async function alertsFor(reportId: string): Promise<Alert[]> {
 export async function runReport(report: ReportRow): Promise<{ result: QueryResult; notes: string[] }> {
   const sql = await db();
   const datasets = await sql<DatasetRow[]>`
-    select name, sheet_url, storage_path from datasets
+    select name, sheet_url, storage_path, records_list_id, user_id from datasets
     where user_id = ${report.user_id} and name = any(${report.tables})`;
   const missing = report.tables.filter((t) => !datasets.some((d) => d.name === t));
   try {

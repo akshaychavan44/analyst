@@ -33,6 +33,7 @@ export async function uploadTable(t: TableInfo, asName = t.name): Promise<void> 
       name: asName,
       source: t.source,
       sheetUrl: t.sheetUrl ?? null,
+      recordsListId: t.recordsListId ?? null,
       rowCount: t.rowCount,
       columns: t.columns,
     }),

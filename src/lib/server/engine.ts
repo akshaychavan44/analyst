@@ -9,11 +9,14 @@ import { SHEET_MAX_BYTES, sheetExportUrl } from "@/lib/data/sheet-url";
 import { checkReadOnly, stripSemicolon } from "@/lib/data/sql-guard";
 import type { Cell, QueryResult } from "@/lib/data/types";
 import { download } from "./storage";
+import { listRows } from "./records";
 
 export interface DatasetRow {
   name: string;
   sheet_url: string | null;
   storage_path: string;
+  records_list_id?: string | null;
+  user_id?: string;
 }
 
 const quoteIdent = (name: string) => `"${name.replace(/"/g, '""')}"`;
@@ -48,6 +51,22 @@ async function sheetCsv(sheetUrl: string): Promise<string> {
 
 async function loadTable(conn: DuckDBConnection, dir: string, d: DatasetRow, notes: string[]) {
   const table = quoteIdent(d.name);
+  if (d.records_list_id && d.user_id) {
+    // Records (customers/employees) are read live, so a scheduled report always has the latest list.
+    try {
+      const rows = await listRows(d.records_list_id, d.user_id);
+      if (rows.length) {
+        const file = path.join(dir, `${d.name}.csv`);
+        await writeFile(file, Papa.unparse(rows));
+        await conn.run(
+          `CREATE OR REPLACE TABLE ${table} AS SELECT * FROM read_csv_auto(${quoteLit(file)}, header = true, sample_size = -1)`,
+        );
+        return;
+      }
+    } catch (e) {
+      notes.push(`${d.name}: used the last saved copy because the records could not be read (${(e as Error).message})`);
+    }
+  }
   if (d.sheet_url) {
     try {
       const file = path.join(dir, `${d.name}.csv`);

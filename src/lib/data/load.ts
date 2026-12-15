@@ -81,6 +81,23 @@ export async function checkTable(t: TableInfo): Promise<TableInfo> {
   return { ...t, quality: checkQuality(cols, res.rows.map((r) => cols.map((c) => r[c] ?? null))) };
 }
 
+/** Reads the first sheet of an Excel/CSV file and tidies it (header row, blanks, numbers, dates). Used by records import. */
+export async function readFileTable(file: File): Promise<{ columns: string[]; rows: Cell[][] }> {
+  const lower = file.name.toLowerCase();
+  let grid: Grid;
+  if (lower.endsWith(".xlsx") || lower.endsWith(".xlsm")) {
+    const sheets = await readExcel(file);
+    if (!sheets.length) throw new Error("That file has no data.");
+    grid = sheets[0].grid;
+  } else if (lower.endsWith(".csv") || lower.endsWith(".txt") || lower.endsWith(".tsv")) {
+    grid = parseCsv(await file.text());
+  } else {
+    throw new Error("Please choose an Excel (.xlsx) or CSV file.");
+  }
+  const { columns, rows } = cleanGrid(grid);
+  return { columns, rows };
+}
+
 /** Loads an uploaded Excel or CSV file. Each Excel sheet becomes its own table. */
 export async function loadFile(file: File, taken: Set<string>): Promise<TableInfo[]> {
   const base = file.name.replace(/\.[^.]+$/, "");

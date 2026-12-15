@@ -8,6 +8,7 @@ const schema = z.object({
   name: z.string().regex(/^[a-z_][a-z0-9_]{0,99}$/),
   source: z.string().max(300),
   sheetUrl: z.string().url().max(2000).nullable(),
+  recordsListId: z.string().uuid().nullable().optional(),
   rowCount: z.number().int().min(0),
   columns: z.array(z.object({ name: z.string().max(200), type: z.string().max(100) })).max(300),
 });
@@ -21,10 +22,10 @@ export const POST = withUser(async (user, request: NextRequest) => {
   const upload = await signedUpload(path);
   const sql = await db();
   await sql`
-    insert into datasets (user_id, name, source, sheet_url, storage_path, row_count, columns, updated_at)
-    values (${user.id}, ${d.name}, ${d.source}, ${d.sheetUrl}, ${path}, ${d.rowCount}, ${sql.json(d.columns)}, now())
+    insert into datasets (user_id, name, source, sheet_url, records_list_id, storage_path, row_count, columns, updated_at)
+    values (${user.id}, ${d.name}, ${d.source}, ${d.sheetUrl}, ${d.recordsListId ?? null}, ${path}, ${d.rowCount}, ${sql.json(d.columns)}, now())
     on conflict (user_id, name) do update set
-      source = excluded.source, sheet_url = excluded.sheet_url, storage_path = excluded.storage_path,
+      source = excluded.source, sheet_url = excluded.sheet_url, records_list_id = excluded.records_list_id, storage_path = excluded.storage_path,
       row_count = excluded.row_count, columns = excluded.columns, updated_at = now()`;
   return NextResponse.json(upload);
 });

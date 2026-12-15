@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { ChartColumn, LayoutDashboard, LogOut, MessageSquareText, Settings, Users } from "lucide-react";
+import { ChartColumn, Contact, LayoutDashboard, LogOut, MessageSquareText, Settings, Users } from "lucide-react";
 import { clearDevice } from "@/lib/data/session";
 
 type Page = "workspace" | "dashboard" | "team" | "records" | "settings";
@@ -10,6 +10,7 @@ type Page = "workspace" | "dashboard" | "team" | "records" | "settings";
 const NAV: { href: string; label: string; page: Page; Icon: typeof Settings }[] = [
   { href: "/workspace", label: "Ask", page: "workspace", Icon: MessageSquareText },
   { href: "/dashboard", label: "Dashboard", page: "dashboard", Icon: LayoutDashboard },
+  { href: "/records", label: "Records", page: "records", Icon: Contact },
   { href: "/team", label: "Team", page: "team", Icon: Users },
   { href: "/settings", label: "Settings", page: "settings", Icon: Settings },
 ];

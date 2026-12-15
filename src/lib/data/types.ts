@@ -12,6 +12,8 @@ export interface TableInfo {
   source: string;
   /** Set when the table came from a Google Sheet link, so saved reports can re-read it live. */
   sheetUrl?: string;
+  /** Set when the table is a records list (customers/employees), so saved reports read it live. */
+  recordsListId?: string;
   rowCount: number;
   columns: ColumnInfo[];
   cleaning: CleaningReport;
