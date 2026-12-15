@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ChartColumn, Contact, LayoutDashboard, LogOut, MessageSquareText, Settings, Users } from "lucide-react";
 import { clearDevice } from "@/lib/data/session";
+import { IdleGuard } from "./IdleGuard";
 
 type Page = "workspace" | "dashboard" | "team" | "records" | "settings";
 
@@ -98,6 +99,7 @@ function ProfileMenu({ email }: { email: string | null }) {
 export function AppHeader({ email, active }: { email: string | null; active: Page }) {
   return (
     <>
+      <IdleGuard />
       <header className="sticky top-0 z-40 border-b border-zinc-200/80 bg-white/85 backdrop-blur supports-[backdrop-filter]:bg-white/70">
         <div className="mx-auto max-w-6xl h-14 px-4 flex items-center justify-between gap-4">
           <Logo />

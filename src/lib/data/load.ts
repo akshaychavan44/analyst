@@ -63,6 +63,7 @@ async function createTable(name: string, source: string, grid: Grid, taken: Set<
   await execute(
     `CREATE OR REPLACE TABLE ${quoteIdent(tableName)} AS SELECT * FROM read_csv_auto('${fileName}', header = true, sample_size = -1, all_varchar = false)`,
   );
+  await db.dropFile(fileName).catch(() => {}); // don't keep a second copy of the data in memory
   const desc = await runQuery(`DESCRIBE ${quoteIdent(tableName)}`);
   return {
     name: tableName,

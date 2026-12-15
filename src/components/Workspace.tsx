@@ -28,7 +28,7 @@ import { DataTable } from "./DataTable";
 import { ResultChart, resolveChart } from "./ResultChart";
 import { downloadExcel } from "@/lib/data/export";
 import { checkTable, dropTable, loadFile, loadGoogleSheet } from "@/lib/data/load";
-import { quoteIdent, runQuery } from "@/lib/data/duckdb";
+import { quoteIdent, runLimitedQuery, runQuery } from "@/lib/data/duckdb";
 import { forgetTable, loadAnswers, rememberTable, restoreTables, saveAnswers } from "@/lib/data/session";
 import { checkReadOnly } from "@/lib/data/sql-guard";
 import type { ChartSpec, QueryResult, TableInfo } from "@/lib/data/types";
@@ -112,6 +112,10 @@ export function Workspace({ email }: { email: string | null }) {
       setRestoring(false);
       // Opened from the dashboard's "Use as format": show the format list with that report picked out.
       const params = new URLSearchParams(window.location.search);
+      if (params.get("cleared") === "idle") {
+        setTrackerNote("Your files were cleared from this device after 30 minutes without use, to keep them private. Add them again to carry on.");
+        window.history.replaceState(null, "", "/workspace");
+      }
       // Opened from Records' "Ask AI": load that list as a table.
       const recordsId = params.get("records");
       if (recordsId) {
@@ -266,7 +270,7 @@ export function Workspace({ email }: { email: string | null }) {
     const blocked = checkReadOnly(sql);
     if (blocked) return { result: null, error: blocked };
     try {
-      return { result: await runQuery(sql.trim().replace(/;\s*$/, "")), error: null };
+      return { result: await runLimitedQuery(sql.trim().replace(/;\s*$/, "")), error: null };
     } catch (e) {
       return { result: null, error: e instanceof Error ? e.message : String(e) };
     }

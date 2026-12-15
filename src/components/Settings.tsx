@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CircleCheck, Clock, HardDrive, KeyRound, LoaderCircle, LogOut, Mail, TriangleAlert, User } from "lucide-react";
-import { clearDevice } from "@/lib/data/session";
+import { clearDevice, keepOnDevice, setKeepOnDevice } from "@/lib/data/session";
+import { IDLE_MINUTES } from "./IdleGuard";
 import { createClient } from "@/lib/supabase/client";
 import { AppHeader } from "./AppHeader";
 
@@ -27,6 +28,10 @@ export function Settings({ email }: { email: string | null }) {
   const [pwMsg, setPwMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [emailReady, setEmailReady] = useState<boolean | null>(null);
   const [cleared, setCleared] = useState(false);
+  const [keep, setKeep] = useState(true);
+  // Read after the page loads (the setting lives in this browser only).
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => setKeep(keepOnDevice()), []);
   const signOutForm = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
@@ -110,9 +115,28 @@ export function Settings({ email }: { email: string | null }) {
         </Card>
 
         <Card icon={<HardDrive className="size-4" />} title="Data on this device">
+          <label className="flex items-start gap-3 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={keep}
+              onChange={async (e) => {
+                setKeep(e.target.checked);
+                await setKeepOnDevice(e.target.checked);
+              }}
+              className="mt-1 size-4"
+            />
+            <span>
+              <span className="block font-medium">Keep my files on this device</span>
+              <span className="block text-zinc-600">
+                {keep
+                  ? "Files and answers on the Ask page stay after a reload. Turn this off on a shared phone or computer."
+                  : "Files and answers live only in the open tab and are gone when you close it or reload."}
+              </span>
+            </span>
+          </label>
           <p className="text-zinc-600">
-            Files you add on the Ask page are kept on this device, so they are still there after a reload. Clear them if this
-            is a shared phone or computer. Saved reports are not affected.
+            For privacy, files on this device are always cleared after {IDLE_MINUTES} minutes without use, and when you sign out.
+            Saved reports are not affected.
           </p>
           <button
             onClick={async () => {

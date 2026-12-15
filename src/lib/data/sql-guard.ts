@@ -14,7 +14,17 @@ export function checkReadOnly(sql: string): string | null {
   if (/\b(read_\w+|glob|parquet_\w+|sniff_csv|getenv|current_setting)\s*\(/i.test(body)) {
     return "This query tries to read files directly, which is not allowed.";
   }
+  if (/\b(query|query_table|load_extension|duckdb_secrets|duckdb_extensions)\s*\(/i.test(body)) {
+    return "This query uses a function that is not allowed.";
+  }
   if (/'[a-z]+:\/\/|'\/|'\.\.?\//i.test(body)) return "This query mentions a file path, which is not allowed.";
+  // A name in quotes that looks like a file or web link ("sales.csv", "https://…") would make DuckDB read it.
+  if (/"[^"]*(\.(csv|tsv|txt|json|jsonl|ndjson|parquet|xlsx?|db|duckdb|sqlite)|:\/\/|\\)[^"]*"/i.test(body) || /"(?:[a-z]+:\/\/|\/|\.\.?\/)/i.test(body)) {
+    return "This query mentions a file or web link, which is not allowed.";
+  }
+  if (/\b(from|join)\s+'[^']*\.(csv|tsv|txt|json|jsonl|ndjson|parquet|xlsx?|db|duckdb|sqlite)'/i.test(body)) {
+    return "This query reads from a file, which is not allowed.";
+  }
   return null;
 }
 

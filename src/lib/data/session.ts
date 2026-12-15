@@ -1,6 +1,6 @@
 "use client";
 
-import { execute, getDb, quoteIdent, runQuery } from "./duckdb";
+import { execute, getDb, quoteIdent, runQuery, shutdownDb } from "./duckdb";
 import type { TableInfo } from "./types";
 
 /**
@@ -36,12 +36,37 @@ async function idb<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRe
   });
 }
 
+const KEEP_KEY = "analyst.keepOnDevice";
+
+/**
+ * Whether loaded files and answers are kept on this device between visits (default yes).
+ * When off, data lives only in the open tab and is gone when the tab closes.
+ * Only this yes/no choice is stored in localStorage, never any data.
+ */
+export function keepOnDevice(): boolean {
+  try {
+    return localStorage.getItem(KEEP_KEY) !== "off";
+  } catch {
+    return true;
+  }
+}
+
+export async function setKeepOnDevice(on: boolean): Promise<void> {
+  try {
+    localStorage.setItem(KEEP_KEY, on ? "on" : "off");
+  } catch {
+    /* ignore */
+  }
+  if (!on) await deleteSaved();
+}
+
 const get = <T>(key: string) => idb<T | undefined>("readonly", (s) => s.get(key));
 const put = (key: string, value: unknown) => idb<IDBValidKey>("readwrite", (s) => s.put(value, key));
 const del = (key: string) => idb<undefined>("readwrite", (s) => s.delete(key));
 
 /** Saves a loaded table so it comes back after a reload. Best effort: failures are ignored. */
 export async function rememberTable(t: TableInfo): Promise<void> {
+  if (!keepOnDevice()) return;
   try {
     const db = await getDb();
     const file = `keep_${t.name}_${Date.now()}.csv`;
@@ -90,6 +115,7 @@ export async function restoreTables(): Promise<TableInfo[]> {
         await execute(
           `CREATE OR REPLACE TABLE ${quoteIdent(name)} AS SELECT * FROM read_csv_auto('${file}', header = true, sample_size = -1)`,
         );
+        await db.dropFile(file).catch(() => {});
       }
       out.push(saved.info);
     }
@@ -100,6 +126,7 @@ export async function restoreTables(): Promise<TableInfo[]> {
 }
 
 export async function saveAnswers<T>(answers: T[]): Promise<void> {
+  if (!keepOnDevice()) return;
   try {
     await put("answers", answers.slice(-20));
   } catch {
@@ -115,10 +142,18 @@ export async function loadAnswers<T>(): Promise<T[]> {
   }
 }
 
-/** Removes everything kept on this device (used by Settings and sign-out). */
-export async function clearDevice(): Promise<void> {
-  await new Promise<void>((resolve) => {
+function deleteSaved(): Promise<void> {
+  return new Promise<void>((resolve) => {
     const req = indexedDB.deleteDatabase(DB_NAME);
     req.onsuccess = req.onerror = req.onblocked = () => resolve();
   });
+}
+
+/**
+ * Removes everything kept on this device and stops the in-browser database, so the
+ * data is also dropped from memory (used by Settings, sign-out and the idle timer).
+ */
+export async function clearDevice(): Promise<void> {
+  await shutdownDb();
+  await deleteSaved();
 }
