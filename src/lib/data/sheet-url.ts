@@ -21,4 +21,5 @@ export function sheetExportUrl(input: string): string | null {
   return null;
 }
 
-export const SHEET_MAX_BYTES = 4 * 1024 * 1024;
+/** Largest Google Sheet we read (about 300k rows × 20 columns). */
+export const SHEET_MAX_BYTES = 50 * 1024 * 1024;

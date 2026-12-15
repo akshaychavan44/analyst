@@ -42,7 +42,7 @@ async function sheetCsv(sheetUrl: string): Promise<string> {
   const type = res.headers.get("content-type") ?? "";
   if (!res.ok || type.includes("text/html")) throw new Error("The Google Sheet is no longer shared as 'Anyone with the link'.");
   const text = await res.text();
-  if (text.length > SHEET_MAX_BYTES * 10) throw new Error("The Google Sheet is too large.");
+  if (text.length > SHEET_MAX_BYTES) throw new Error("The Google Sheet is too large.");
   const grid = Papa.parse<string[]>(text.replace(/^﻿/, ""), { skipEmptyLines: false }).data as Cell[][];
   const { columns, rows } = cleanGrid(grid);
   if (!columns.length) throw new Error("The Google Sheet is empty.");

@@ -125,9 +125,17 @@ export async function loadFile(file: File, taken: Set<string>): Promise<TableInf
 /** Loads a Google Sheet tab that is shared as "Anyone with the link can view". */
 export async function loadGoogleSheet(url: string, taken: Set<string>): Promise<TableInfo[]> {
   const res = await fetch(`/api/sheet?url=${encodeURIComponent(url)}`);
-  const body = await res.json();
-  if (!res.ok) throw new Error(body.error ?? "Could not read that Google Sheet.");
-  const t = await createTable(body.title || "google_sheet", "Google Sheet", parseCsv(body.csv), taken);
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error ?? "Could not read that Google Sheet.");
+  }
+  let csv: string;
+  try {
+    csv = await res.text();
+  } catch {
+    throw new Error("This sheet is too large (over 50 MB) or the connection dropped. Download it as .xlsx and upload the file instead.");
+  }
+  const t = await createTable("google_sheet", "Google Sheet", parseCsv(csv), taken);
   return t ? [{ ...t, sheetUrl: url.trim() }] : [];
 }
 
