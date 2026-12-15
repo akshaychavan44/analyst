@@ -283,9 +283,11 @@ export function unifySpellings(columns: string[], rows: Cell[][]): { changed: nu
     const pick = new Map<string, string>();
     for (const [key, f] of forms) {
       if (f.size < 2) continue;
-      // Most common spelling wins; on a tie prefer "West" over "west" or "WEST".
+      // Prefer the neat spelling ("West", not "west" or "WEST") unless another one is far more common.
       const nice = (t: string) => (t !== t.toLowerCase() && t !== t.toUpperCase() ? 1 : t === t.toUpperCase() ? 0.5 : 0);
-      const main = [...f.entries()].sort((a, b) => b[1] - a[1] || nice(b[0]) - nice(a[0]))[0][0];
+      const ranked = [...f.entries()].sort((a, b) => b[1] - a[1] || nice(b[0]) - nice(a[0]));
+      const neat = ranked.find(([t, n]) => nice(t) === 1 && n * 2 >= ranked[0][1]);
+      const main = (neat ?? ranked[0])[0];
       pick.set(key, main);
       if (examples.length < 3) {
         const other = [...f.keys()].find((k) => k !== main);
