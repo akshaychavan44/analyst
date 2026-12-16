@@ -54,7 +54,7 @@
 /* Keep the keyboard "skip" link hidden until focused, now that the header can be pinned anywhere. */
 .site-navigation-and-banking-root .skip:not(:focus) { clip-path: inset(50%); }
 
-/* Analyst brand mark used in the header. */
+/* AskSheet brand mark used in the header. */
 .site-navigation-and-banking-root .brand-logo {
   display: inline-flex;
   align-items: center;

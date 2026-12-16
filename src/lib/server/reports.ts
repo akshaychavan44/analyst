@@ -131,7 +131,7 @@ export async function emailReport(report: ReportRow, result: QueryResult, opts: 
     ${alertHtml}${previewTable(result)}${notes}
     ${report.notes?.trim() ? `<div style="margin-top:14px;padding:10px 12px;background:#f4f4f5;border-radius:8px;font-size:12px;color:#3f3f46"><b>About this report</b><br>${escapeHtml(report.notes.trim()).replace(/\n/g, "<br>")}</div>` : ""}
     <p style="margin-top:16px"><a href="${siteUrl()}/dashboard">Open your dashboard</a></p>
-    <p style="color:#a1a1aa;font-size:11px">Sent by Analyst · ${escapeHtml(report.question)}</p></div>`;
+    <p style="color:#a1a1aa;font-size:11px">Sent by AskSheet · ${escapeHtml(report.question)}</p></div>`;
   const subject = `${opts.alertLines?.length ? "⚠️ " : ""}${report.title} · ${new Date().toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric" })}`;
   await sendEmail(to, subject, html, await reportFiles(report, result, opts.notes?.join(" ")));
   const sql = await db();

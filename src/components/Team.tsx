@@ -5,6 +5,7 @@ import { BellRing, CircleCheck, CircleDot, LoaderCircle, Plus, RotateCcw, Trash2
 import { api } from "@/lib/reports/client";
 import type { IssueTask, TeamOwner } from "@/lib/team/types";
 import { AppHeader } from "./AppHeader";
+import { Notice, PageHeader, Panel, Stat } from "./ui";
 
 type Filter = "open" | "fixed" | "all";
 
@@ -19,7 +20,8 @@ function ago(iso: string | null): string {
   return days < 30 ? `${days} day${days > 1 ? "s" : ""} ago` : new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 }
 
-const input = "w-full rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/30";
+const input =
+  "w-full rounded-xl bg-canvas border border-transparent px-3.5 py-2.5 text-sm placeholder:text-zinc-400 focus:outline-none focus:bg-white focus:border-indigo-400 focus:ring-4 focus:ring-indigo-500/10";
 
 /** Team page: who looks after which data, and the open/fixed tracker of problems sent to them. */
 export function Team({ email }: { email: string | null }) {
@@ -109,69 +111,70 @@ export function Team({ email }: { email: string | null }) {
   return (
     <div className="flex-1 flex flex-col bg-canvas min-h-dvh">
       <AppHeader email={email} active="team" />
-      <main className="px-4 pt-5 pb-24 sm:py-8 space-y-6 max-w-4xl w-full mx-auto">
-        <div>
-          <h1 className="text-4xl sm:text-5xl font-medium tracking-[-0.02em] mb-2">Team</h1>
-          <p className="text-sm text-zinc-600">Problems found by the data check, sent to the person who fixes them, tracked until fixed.</p>
+      <main className="px-4 pt-6 pb-28 sm:py-10 space-y-6 max-w-6xl w-full mx-auto">
+        <PageHeader title="Team" subtitle="Problems found by the data check go to the person who fixes them, and stay here until they are fixed." />
+
+        {error && <Notice tone="error" icon={<TriangleAlert className="size-4" />}>{error}</Notice>}
+        {flash && <Notice>{flash}</Notice>}
+        {!emailReady && (
+          <Notice tone="warn" icon={<TriangleAlert className="size-4" />}>
+            Email is not set up yet (GMAIL_USER and GMAIL_APP_PASSWORD in Vercel). Problems are still tracked, but not emailed.
+          </Notice>
+        )}
+
+        <div className="grid grid-cols-3 gap-3 sm:gap-4">
+          <Stat label="Open" value={tasks ? open.length : "–"} tone={open.length ? "warn" : "default"} icon={<CircleDot className="size-4" />} />
+          <Stat label="Fixed" value={tasks ? fixed.length : "–"} tone={fixed.length ? "good" : "default"} icon={<CircleCheck className="size-4" />} />
+          <Stat label="People" value={owners.length} icon={<Users className="size-4" />} />
         </div>
 
-        {error && (
-          <p className="flex items-start gap-2 text-sm text-red-700 bg-red-50 rounded-lg p-3">
-            <TriangleAlert className="size-4 mt-0.5 shrink-0" /> {error}
-          </p>
-        )}
-        {flash && <p className="text-sm text-indigo-800 bg-indigo-50 rounded-lg p-3">{flash}</p>}
-        {!emailReady && (
-          <p className="text-sm text-amber-800 bg-amber-50 rounded-lg p-3">
-            Email is not set up yet (GMAIL_USER and GMAIL_APP_PASSWORD in Vercel). Problems are still tracked, but not emailed.
-          </p>
-        )}
-
-        {/* Tracker */}
-        <section className="rounded-2xl bg-white">
-          <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-zinc-100">
-            <h2 className="flex items-center gap-2 font-semibold text-sm">
-              <CircleDot className="size-4 text-indigo-600" /> Problem tracker
-            </h2>
-            <div className="flex gap-1 rounded-lg bg-zinc-100 p-1 text-xs font-medium">
-              {(
-                [
-                  ["open", `Open (${open.length})`],
-                  ["fixed", `Fixed (${fixed.length})`],
-                  ["all", "All"],
-                ] as const
-              ).map(([f, label]) => (
-                <button
-                  key={f}
-                  onClick={() => setFilter(f)}
-                  className={`rounded-md px-2.5 py-1 ${filter === f ? "bg-white shadow-sm text-zinc-900" : "text-zinc-600"}`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
-          {perPerson.length > 0 && filter !== "fixed" && (
-            <div className="flex flex-wrap gap-1.5 px-4 pt-3">
-              {perPerson.map(([who, n]) => (
-                <span key={who} className="rounded-full bg-amber-50 text-amber-800 text-[11px] px-2 py-0.5">
-                  {who}: {n} open
-                </span>
-              ))}
-            </div>
-          )}
-          <div className="p-4">
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px] items-start">
+          <Panel
+            icon={<CircleDot className="size-4.5" />}
+            title="Problem tracker"
+            description="Each problem, who it was sent to, and when."
+            actions={
+              <div className="flex gap-1 rounded-full bg-canvas p-1 text-xs font-medium">
+                {(
+                  [
+                    ["open", `Open (${open.length})`],
+                    ["fixed", `Fixed (${fixed.length})`],
+                    ["all", "All"],
+                  ] as const
+                ).map(([f, label]) => (
+                  <button
+                    key={f}
+                    onClick={() => setFilter(f)}
+                    className={`rounded-full px-3 py-1.5 transition ${filter === f ? "bg-black text-white" : "text-zinc-600 hover:text-black"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            }
+          >
+            {perPerson.length > 0 && filter !== "fixed" && (
+              <div className="flex flex-wrap gap-1.5 mb-3">
+                {perPerson.map(([who, n]) => (
+                  <span key={who} className="rounded-full bg-amber-50 text-amber-800 text-xs px-2.5 py-1">
+                    {who}: {n} open
+                  </span>
+                ))}
+              </div>
+            )}
             {!tasks && !error && (
               <p className="flex items-center gap-2 text-sm text-zinc-500">
                 <LoaderCircle className="size-4 animate-spin" /> Loading…
               </p>
             )}
             {tasks && shown.length === 0 && (
-              <p className="text-sm text-zinc-500">
-                {filter === "open"
-                  ? "Nothing open. On the Ask page, open a table's data check and press “Send to team”."
-                  : "Nothing here yet."}
-              </p>
+              <div className="rounded-2xl bg-canvas px-5 py-8 text-center">
+                <CircleCheck className="mx-auto size-7 text-emerald-600" />
+                <p className="mt-2 text-sm font-medium text-black">{filter === "open" ? "Nothing open" : "Nothing here yet"}</p>
+                {filter === "open" && (
+                  <p className="mt-1 text-sm text-zinc-500">On the Ask page, open a table&apos;s data check and press “Send to team”.</p>
+                )}
+              </div>
             )}
             <ul className="divide-y divide-zinc-100">
               {shown.map((t) => (
@@ -222,20 +225,14 @@ export function Team({ email }: { email: string | null }) {
                 </li>
               ))}
             </ul>
-          </div>
-        </section>
+          </Panel>
 
-        {/* Owners */}
-        <section className="rounded-2xl bg-white">
-          <div className="px-4 py-3 border-b border-zinc-100">
-            <h2 className="flex items-center gap-2 font-semibold text-sm">
-              <Users className="size-4 text-indigo-600" /> Who looks after which data
-            </h2>
-            <p className="text-xs text-zinc-500 mt-0.5">
-              When a problem is in a matching file or column, this person is picked automatically. Leave both blank for a catch-all person.
-            </p>
-          </div>
-          <div className="p-4 space-y-4">
+          <Panel
+            icon={<Users className="size-4.5" />}
+            title="Who looks after which data"
+            description="When a problem is in a matching file or column, this person gets it. Leave both blank for a catch-all person."
+            bodyClassName="space-y-4"
+          >
             {owners.length > 0 && (
               <ul className="divide-y divide-zinc-100">
                 {owners.map((o) => (
@@ -261,21 +258,24 @@ export function Team({ email }: { email: string | null }) {
                 ))}
               </ul>
             )}
-            <form onSubmit={addOwner} className="grid sm:grid-cols-2 gap-2">
-              <input required placeholder="Name, e.g. Priya" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className={input} />
+            <form onSubmit={addOwner} className="space-y-2.5">
+              <div className="grid grid-cols-2 gap-2.5">
+                <input required placeholder="Name, e.g. Priya" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className={input} />
+                <input placeholder="Team, e.g. Sales" value={form.team} onChange={(e) => setForm({ ...form, team: e.target.value })} className={input} />
+              </div>
               <input required type="email" placeholder="Email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className={input} />
-              <input placeholder="Team, e.g. Sales" value={form.team} onChange={(e) => setForm({ ...form, team: e.target.value })} className={input} />
+              <p className="pt-1 text-xs font-medium text-zinc-500">Send them problems in…</p>
               <input placeholder="File name contains, e.g. sales" value={form.table_match} onChange={(e) => setForm({ ...form, table_match: e.target.value })} className={input} />
               <input placeholder="Column contains, e.g. phone" value={form.column_match} onChange={(e) => setForm({ ...form, column_match: e.target.value })} className={input} />
               <button
                 disabled={adding}
-                className="inline-flex items-center justify-center gap-1.5 rounded-lg btn-primary px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50"
+                className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl btn-primary px-3 py-2.5 text-sm font-medium text-white disabled:opacity-50"
               >
                 <Plus className="size-4" /> Add person
               </button>
             </form>
-          </div>
-        </section>
+          </Panel>
+        </div>
       </main>
     </div>
   );

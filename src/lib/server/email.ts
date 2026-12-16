@@ -26,7 +26,7 @@ export interface Attachment {
 
 export async function sendEmail(to: string[], subject: string, html: string, attachments: Attachment[] = []) {
   const { user, t } = transport();
-  await t.sendMail({ from: `"Analyst" <${user}>`, to: to.join(", "), subject, html, attachments });
+  await t.sendMail({ from: `"AskSheet" <${user}>`, to: to.join(", "), subject, html, attachments });
 }
 
 export const EMAIL_SETUP_MESSAGE =

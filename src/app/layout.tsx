@@ -7,7 +7,7 @@ const brand = Schibsted_Grotesk({ variable: "--font-brand", subsets: ["latin"], 
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "Analyst — your AI MIS analyst",
+  title: "AskSheet — your AI MIS analyst",
   description: "Upload Excel or Google Sheets, ask questions in plain English, get tables, charts and Excel reports.",
 };
 

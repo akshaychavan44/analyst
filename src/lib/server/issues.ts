@@ -33,7 +33,7 @@ export interface SentIssue {
 async function issuesWorkbook(table: string, issues: SentIssue[]): Promise<Buffer> {
   const ExcelJS = (await import("exceljs")).default;
   const wb = new ExcelJS.Workbook();
-  wb.creator = "Analyst";
+  wb.creator = "AskSheet";
   const sum = wb.addWorksheet("To fix");
   sum.columns = [{ width: 40 }, { width: 20 }, { width: 10 }, { width: 70 }];
   sum.addRow([`Problems found in ${table}`]).font = { bold: true, size: 14 };
@@ -82,7 +82,7 @@ export async function emailIssues(opts: {
     ${opts.note ? `<p style="background:#f4f4f5;border-radius:8px;padding:8px 12px">${escapeHtml(opts.note).replace(/\n/g, "<br>")}</p>` : ""}
     ${opts.issues.map((i) => issueHtml(i)).join("")}
     <p>The attached Excel file lists every affected row. Please correct them and send the updated file.</p>
-    <p style="color:#a1a1aa;font-size:11px">Sent by Analyst${opts.from ? ` for ${escapeHtml(opts.from)}` : ""} · <a href="${siteUrl()}/team">tracker</a></p></div>`;
+    <p style="color:#a1a1aa;font-size:11px">Sent by AskSheet${opts.from ? ` for ${escapeHtml(opts.from)}` : ""} · <a href="${siteUrl()}/team">tracker</a></p></div>`;
   const files: Attachment[] = [];
   if (opts.issues.some((i) => i.rows.length)) {
     files.push({

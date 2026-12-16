@@ -7,7 +7,7 @@ export async function buildWorkbook(
 ): Promise<ArrayBuffer> {
   const ExcelJS = (await import("exceljs")).default;
   const wb = new ExcelJS.Workbook();
-  wb.creator = "Analyst";
+  wb.creator = "AskSheet";
   const ws = wb.addWorksheet("Result");
   ws.columns = result.columns.map((c) => ({ header: c.name, key: c.name, width: Math.max(12, c.name.length + 2) }));
   ws.getRow(1).font = { bold: true };

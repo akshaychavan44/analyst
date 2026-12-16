@@ -9,6 +9,7 @@ import { checkAlert, describeAlert } from "@/lib/reports/alerts";
 import { api, uploadTable } from "@/lib/reports/client";
 import { scheduleText, type Alert, type AlertCondition, type AlertMeasure, type Dataset, type Report } from "@/lib/reports/types";
 import { AppHeader } from "./AppHeader";
+import { Notice, PageHeader, Stat } from "./ui";
 import { DataTable } from "./DataTable";
 import { parseEmails, ReportSettingsForm, type ReportSettings } from "./ReportSettingsForm";
 import { ResultChart, resolveChart } from "./ResultChart";
@@ -101,27 +102,36 @@ export function Dashboard({ email }: { email: string | null }) {
   return (
     <div className="flex-1 flex flex-col bg-canvas min-h-dvh">
       <AppHeader email={email} active="dashboard" />
-      <main className="px-4 pt-5 pb-24 sm:py-8 space-y-6 max-w-6xl w-full mx-auto">
-        <div className="flex flex-wrap items-end justify-between gap-2">
-          <div>
-            <h1 className="text-4xl sm:text-5xl font-medium tracking-[-0.02em] mb-2">Dashboard</h1>
-            <p className="text-sm text-zinc-600">Your saved reports, always on the latest data.</p>
-          </div>
-          {data && data.reports.length > 0 && (
+      <main className="px-4 pt-6 pb-28 sm:py-10 space-y-6 max-w-6xl w-full mx-auto">
+        <PageHeader
+          title="Dashboard"
+          subtitle="Your saved reports, always on the latest data."
+          actions={
+            data && data.reports.length > 0 && (
             <button
               onClick={async () => {
                 for (const r of data.reports) await refresh(r.id);
               }}
               disabled={running.size > 0}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white text-sm font-medium px-3 py-2 shadow-sm hover:bg-zinc-50 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-white text-sm font-medium px-4 py-2.5 hover:bg-zinc-100 disabled:opacity-50"
             >
               <RefreshCw className={`size-4 ${running.size ? "animate-spin" : ""}`} />
               {running.size ? "Refreshing…" : "Refresh all"}
             </button>
-          )}
-        </div>
+            )
+          }
+        />
 
-        {loadError && <p className="text-sm text-red-600 bg-red-50 rounded-md p-3">{loadError}</p>}
+        {data && data.reports.length > 0 && (
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
+            <Stat label="Saved reports" value={data.reports.length} icon={<ChartColumn className="size-4" />} />
+            <Stat label="On a schedule" value={data.reports.filter((r) => r.schedule !== "none").length} icon={<CalendarClock className="size-4" />} />
+            <Stat label="Alerts" value={data.alerts.length} icon={<Mail className="size-4" />} />
+            <Stat label="Data tables" value={data.datasets.length} icon={<RefreshCw className="size-4" />} />
+          </div>
+        )}
+
+        {loadError && <Notice tone="error" icon={<TriangleAlert className="size-4" />}>{loadError}</Notice>}
         {!data && !loadError && (
           <p className="flex items-center gap-2 text-sm text-zinc-500">
             <LoaderCircle className="size-4 animate-spin" /> Loading your reports…
@@ -129,22 +139,21 @@ export function Dashboard({ email }: { email: string | null }) {
         )}
 
         {data && !data.emailReady && data.reports.some((r) => r.schedule !== "none") && (
-          <p className="flex items-start gap-2 text-sm bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-3">
-            <TriangleAlert className="size-4 mt-0.5 shrink-0" />
+          <Notice tone="warn" icon={<TriangleAlert className="size-4" />}>
             Emails are not switched on yet, so scheduled reports and alerts can&apos;t be sent. Everything else works.
-          </p>
+          </Notice>
         )}
 
         {data && data.reports.length === 0 && (
-          <div className="text-center rounded-2xl p-10 bg-white space-y-2">
-            <span className="mx-auto grid place-items-center size-12 rounded-full bg-indigo-50 text-indigo-600">
+          <div className="text-center rounded-3xl px-6 py-14 bg-white space-y-2">
+            <span className="mx-auto grid place-items-center size-14 rounded-2xl bg-indigo-50 text-indigo-600">
               <ChartColumn className="size-6" />
             </span>
-            <p className="font-semibold">No saved reports yet</p>
+            <p className="text-2xl font-medium tracking-[-0.02em] text-black pt-2">No saved reports yet</p>
             <p className="text-sm text-zinc-600">
               Go to <b>Ask</b>, ask a question, then press <b>Save as report</b> on the answer.
             </p>
-            <Link href="/workspace" className="inline-flex items-center gap-1.5 mt-2 rounded-lg btn-primary text-white px-4 py-2 text-sm font-medium">
+            <Link href="/workspace" className="inline-flex items-center gap-1.5 mt-3 rounded-xl btn-primary text-white px-5 py-2.5 text-sm font-medium">
               <Plus className="size-4" /> Ask a question
             </Link>
           </div>
@@ -230,7 +239,7 @@ function ReportCard({
     "inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white text-xs font-medium text-zinc-700 px-2.5 py-1.5 hover:bg-zinc-50 disabled:opacity-50";
 
   return (
-    <section className="rounded-2xl bg-white p-4 sm:p-5 space-y-3 min-w-0">
+    <section className="rounded-3xl bg-white p-5 sm:p-6 space-y-3 min-w-0">
       <div className="flex justify-between gap-3">
         <div className="min-w-0">
           <h2 className="text-[17px] font-semibold leading-snug">{report.title}</h2>

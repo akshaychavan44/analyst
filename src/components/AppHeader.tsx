@@ -22,7 +22,7 @@ export function Logo() {
       <span className="grid place-items-center size-8 rounded-[9px] bg-gradient-to-br from-indigo-500 to-blue-600 text-white">
         <ChartColumn className="size-4.5" strokeWidth={2.5} />
       </span>
-      <span className="text-[22px]">Analyst</span>
+      <span className="text-[22px]">AskSheet</span>
     </Link>
   );
 }

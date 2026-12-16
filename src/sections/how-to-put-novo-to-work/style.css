@@ -15,7 +15,7 @@
 @keyframes how-to-put-novo-to-work-mock-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 @keyframes how-to-put-novo-to-work-mock-grow{from{transform:scaleY(0)}to{transform:scaleY(1)}}
 @keyframes how-to-put-novo-to-work-mock-draw{from{stroke-dashoffset:900}to{stroke-dashoffset:0}}
-/* Analyst app mock shown inside each tab's picture (drawn at 1000x750, then scaled). */
+/* AskSheet app mock shown inside each tab's picture (drawn at 1000x750, then scaled). */
 @scope (.how-to-put-novo-to-work-root){
 .analyst-scene{background:radial-gradient(120% 90% at 15% 0%,#e0e4ff 0%,#eef0fb 45%,#f6f6f3 100%)}
 .analyst-scene .stage{display:flex;align-items:center;justify-content:center;padding:56px}

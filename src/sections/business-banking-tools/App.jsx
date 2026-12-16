@@ -35,7 +35,7 @@ function AnimatedHeading(){
 }
 
 export default function App(){
- return <main><section className="banking-tools" id="features" aria-label="Analyst features">
+ return <main><section className="banking-tools" id="features" aria-label="AskSheet features">
    <div className="section-heading container">
      <AnimatedHeading />
      <div className="cta"><a className="account-button" href="/workspace"><span className="label-viewport"><span className="label-track"><span>Get started</span><span aria-hidden="true">Get started</span></span></span></a></div>

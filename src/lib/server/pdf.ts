@@ -120,7 +120,7 @@ export async function buildPdf(
 ): Promise<Uint8Array> {
   const pdf = await PDFDocument.create();
   pdf.setTitle(safe(info.title));
-  pdf.setCreator("Analyst");
+  pdf.setCreator("AskSheet");
   const font = await pdf.embedFont(StandardFonts.Helvetica);
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
 
@@ -134,7 +134,7 @@ export async function buildPdf(
   page.drawText(fit(info.title, bold, 18, W - 2 * M), { x: M, y: y - 18, size: 18, font: bold });
   y -= 30;
   const stamp = new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" });
-  page.drawText(safe(`Created ${stamp} by Analyst`), { x: M, y: y - 9, size: 9, font, color: GREY });
+  page.drawText(safe(`Created ${stamp} by AskSheet`), { x: M, y: y - 9, size: 9, font, color: GREY });
   y -= 18;
   for (const text of [info.explanation, info.note].filter(Boolean) as string[]) {
     for (const line of wrap(text, font, 10, W - 2 * M)) {

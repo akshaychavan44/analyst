@@ -31,6 +31,7 @@ import {
   type RecordRow,
 } from "@/lib/records/fields";
 import { AppHeader } from "./AppHeader";
+import { PageHeader } from "./ui";
 
 const input = "w-full rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/30";
 const btn = "inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50";
@@ -133,16 +134,18 @@ export function Records({ email }: { email: string | null }) {
   return (
     <div className="flex-1 flex flex-col bg-canvas min-h-dvh">
       <AppHeader email={email} active="records" />
-      <main className="px-4 pt-5 pb-24 sm:py-8 space-y-5 max-w-6xl w-full mx-auto">
-        <div className="flex flex-wrap items-end justify-between gap-2">
-          <div>
-            <h1 className="text-4xl sm:text-5xl font-medium tracking-[-0.02em] mb-2">Records</h1>
-            <p className="text-sm text-zinc-600">Customer and employee details in one place: checked when saved, searchable, and ready for questions.</p>
-          </div>
-          <button onClick={() => setCreating(true)} className="inline-flex items-center gap-1.5 rounded-lg btn-primary px-3 py-2 text-sm font-medium text-white">
+      <main className="px-4 pt-6 pb-28 sm:py-10 space-y-6 max-w-6xl w-full mx-auto">
+        <PageHeader
+          title="Records"
+          subtitle="Customer and employee details in one place: checked when saved, searchable, and ready for questions."
+          actions={
+            <>
+          <button onClick={() => setCreating(true)} className="inline-flex items-center gap-1.5 rounded-xl btn-primary px-4 py-2.5 text-sm font-medium text-white">
             <ListPlus className="size-4" /> New list
           </button>
-        </div>
+            </>
+          }
+        />
 
         {error && (
           <p className="flex items-start gap-2 text-sm text-red-700 bg-red-50 rounded-lg p-3">

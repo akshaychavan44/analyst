@@ -10,7 +10,7 @@ const SEVERITY_FILL = { high: "FFFEE2E2", medium: "FFFEF3C7", low: "FFE0F2FE" } 
 export async function downloadQualityExcel(table: TableInfo, report: QualityReport) {
   const ExcelJS = (await import("exceljs")).default;
   const wb = new ExcelJS.Workbook();
-  wb.creator = "Analyst";
+  wb.creator = "AskSheet";
 
   const sum = wb.addWorksheet("Summary");
   sum.columns = [{ width: 34 }, { width: 22 }, { width: 14 }, { width: 12 }, { width: 70 }];

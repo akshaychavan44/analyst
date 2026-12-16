@@ -1,25 +1,23 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { CircleCheck, Clock, HardDrive, KeyRound, LoaderCircle, LogOut, Mail, TriangleAlert, User } from "lucide-react";
+import { CircleCheck, Clock, HardDrive, KeyRound, LoaderCircle, LogOut, Mail, TriangleAlert } from "lucide-react";
 import { clearDevice, keepOnDevice, setKeepOnDevice } from "@/lib/data/session";
 import { IDLE_MINUTES } from "./IdleGuard";
 import { createClient } from "@/lib/supabase/client";
 import { AppHeader } from "./AppHeader";
+import { PageHeader, Panel } from "./ui";
 
 function Card({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }) {
   return (
-    <section className="rounded-2xl bg-white">
-      <h2 className="flex items-center gap-2 px-4 sm:px-5 py-3 border-b border-zinc-100 text-sm font-semibold">
-        <span className="text-indigo-600">{icon}</span> {title}
-      </h2>
-      <div className="p-4 sm:p-5 space-y-3 text-sm">{children}</div>
-    </section>
+    <Panel icon={icon} title={title} bodyClassName="space-y-3 text-sm">
+      {children}
+    </Panel>
   );
 }
 
 const input =
-  "w-full rounded-lg border border-zinc-200 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400";
+  "w-full rounded-xl bg-canvas border border-transparent px-3.5 py-2.5 text-sm placeholder:text-zinc-400 focus:outline-none focus:bg-white focus:border-indigo-400 focus:ring-4 focus:ring-indigo-500/10";
 
 export function Settings({ email }: { email: string | null }) {
   const [password, setPassword] = useState("");
@@ -60,27 +58,36 @@ export function Settings({ email }: { email: string | null }) {
   return (
     <div className="flex-1 flex flex-col bg-canvas min-h-dvh">
       <AppHeader email={email} active="settings" />
-      <main className="w-full max-w-2xl mx-auto px-4 pt-5 pb-24 sm:py-8 space-y-5">
-        <h1 className="text-4xl sm:text-5xl font-medium tracking-[-0.02em] mb-2">Settings</h1>
+      <main className="w-full max-w-6xl mx-auto px-4 pt-6 pb-28 sm:py-10 space-y-6">
+        <PageHeader title="Settings" subtitle="Your account, report emails and what is kept on this device." />
 
-        <Card icon={<User className="size-4" />} title="Account">
-          <div className="flex items-center gap-3">
-            <span className="grid place-items-center size-12 rounded-full bg-gradient-to-br from-indigo-500 to-blue-600 text-white text-lg font-semibold">
-              {initial}
-            </span>
-            <div className="min-w-0">
-              <div className="text-xs text-zinc-500">Email</div>
-              <div className="font-medium truncate">{email ?? "…"}</div>
-            </div>
-          </div>
-        </Card>
+        <div className="grid gap-6 lg:grid-cols-[320px_minmax(0,1fr)] items-start">
+        <aside className="rounded-3xl bg-white p-6 text-center lg:sticky lg:top-24">
+          <span className="mx-auto grid place-items-center size-20 rounded-full bg-black text-white text-3xl font-medium">{initial}</span>
+          <div className="mt-4 text-xs text-zinc-500">Signed in as</div>
+          <div className="font-medium truncate">{email ?? "…"}</div>
+          <form ref={signOutForm} action="/auth/signout" method="post" className="mt-5">
+            <button
+              type="button"
+              onClick={async () => {
+                await clearDevice();
+                signOutForm.current?.submit();
+              }}
+              className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-red-50 text-red-600 text-sm font-medium py-2.5 hover:bg-red-100"
+            >
+              <LogOut className="size-4" /> Sign out
+            </button>
+          </form>
+        </aside>
+
+        <div className="space-y-6 min-w-0">
 
         <Card icon={<KeyRound className="size-4" />} title="Change password">
           <form onSubmit={changePassword} className="space-y-2.5">
             <input type="password" autoComplete="new-password" placeholder="New password (6+ characters)" value={password} onChange={(e) => setPassword(e.target.value)} className={input} />
             <input type="password" autoComplete="new-password" placeholder="Type it again" value={confirm} onChange={(e) => setConfirm(e.target.value)} className={input} />
             <div className="flex items-center gap-3">
-              <button disabled={pwBusy || !password} className="inline-flex items-center gap-1.5 rounded-lg btn-primary text-white font-medium px-4 py-2 disabled:opacity-50">
+              <button disabled={pwBusy || !password} className="inline-flex items-center gap-1.5 rounded-xl btn-primary text-white font-medium px-4 py-2.5 disabled:opacity-50">
                 {pwBusy && <LoaderCircle className="size-4 animate-spin" />} Save password
               </button>
               {pwMsg && <span className={pwMsg.ok ? "text-emerald-700" : "text-red-600"}>{pwMsg.text}</span>}
@@ -143,24 +150,14 @@ export function Settings({ email }: { email: string | null }) {
               await clearDevice();
               setCleared(true);
             }}
-            className="rounded-lg border border-zinc-200 px-4 py-2 font-medium hover:bg-zinc-50"
+            className="rounded-xl bg-canvas px-4 py-2.5 font-medium hover:bg-zinc-100"
           >
             {cleared ? "Cleared ✓" : "Clear data on this device"}
           </button>
         </Card>
 
-        <form ref={signOutForm} action="/auth/signout" method="post">
-          <button
-            type="button"
-            onClick={async () => {
-              await clearDevice();
-              signOutForm.current?.submit();
-            }}
-            className="w-full inline-flex items-center justify-center gap-2 rounded-2xl border border-red-200 bg-white text-red-600 font-medium py-3 hover:bg-red-50"
-          >
-            <LogOut className="size-4" /> Sign out
-          </button>
-        </form>
+        </div>
+        </div>
       </main>
     </div>
   );
