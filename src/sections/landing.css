@@ -1,0 +1,55 @@
+/* Each captured section was built against plain browser defaults.
+   Tailwind's reset (preflight, in @layer base) strips those, so inside the
+   section wrappers we roll the base layer back to the browser's own styles.
+   This rule is in the same layer and comes later, so it wins there; the
+   sections' own (unlayered) CSS still wins over both. */
+@layer base {
+  .site-navigation-and-banking-root, .site-navigation-and-banking-root *, .site-navigation-and-banking-root ::before, .site-navigation-and-banking-root ::after, .site-navigation-and-banking-root ::placeholder,
+  .independent-business-banking-root, .independent-business-banking-root *, .independent-business-banking-root ::before, .independent-business-banking-root ::after, .independent-business-banking-root ::placeholder,
+  .how-to-put-novo-to-work-root, .how-to-put-novo-to-work-root *, .how-to-put-novo-to-work-root ::before, .how-to-put-novo-to-work-root ::after, .how-to-put-novo-to-work-root ::placeholder,
+  .business-owner-testimonials-root, .business-owner-testimonials-root *, .business-owner-testimonials-root ::before, .business-owner-testimonials-root ::after, .business-owner-testimonials-root ::placeholder,
+  .business-banking-tools-root, .business-banking-tools-root *, .business-banking-tools-root ::before, .business-banking-tools-root ::after, .business-banking-tools-root ::placeholder,
+  .banking-resources-root, .banking-resources-root *, .banking-resources-root ::before, .banking-resources-root ::after, .banking-resources-root ::placeholder,
+  .closing-account-opening-call-root, .closing-account-opening-call-root *, .closing-account-opening-call-root ::before, .closing-account-opening-call-root ::after, .closing-account-opening-call-root ::placeholder,
+  .footer-root, .footer-root *, .footer-root ::before, .footer-root ::after, .footer-root ::placeholder {
+    all: revert-layer;
+  }
+}
+
+.site-navigation-and-banking-root,
+.independent-business-banking-root,
+.how-to-put-novo-to-work-root,
+.business-owner-testimonials-root,
+.business-banking-tools-root,
+.banking-resources-root,
+.closing-account-opening-call-root,
+.footer-root {
+  isolation: isolate;
+}
+
+/* On the live site the banner scrolls away and the header stays pinned on
+   top of the hero, which fills the rest of the first screen (see the hero
+   screenshot). The captures were taken one at a time, so restore that here. */
+.site-navigation-and-banking-root {
+  position: sticky;
+  top: -36px;
+  z-index: 100;
+}
+@media (max-width: 768px) {
+  .site-navigation-and-banking-root { top: -38px; }
+}
+@media (min-width: 769px) {
+  .independent-business-banking-root .hero {
+    height: calc(100svh - 64px);
+    min-height: 640px;
+  }
+}
+@media (max-width: 768px) {
+  .independent-business-banking-root .hero { min-height: calc(100svh - 52px); }
+}
+/* The capture added an empty full-screen "back to top" block after the hero
+   for its own preview; it is not part of the real page. */
+.independent-business-banking-root .scroll-destination { display: none; }
+
+/* Keep the keyboard "skip" link hidden until focused, now that the header can be pinned anywhere. */
+.site-navigation-and-banking-root .skip:not(:focus) { clip-path: inset(50%); }

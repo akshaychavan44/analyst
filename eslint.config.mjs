@@ -14,6 +14,8 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     // DuckDB engine files copied from node_modules.
     "public/duckdb/**",
+    // Landing page sections copied as-is from the captured site.
+    "src/sections/*/**",
   ]),
 ]);
 
