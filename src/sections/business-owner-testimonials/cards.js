@@ -1,62 +1,12 @@
+import {icons} from '../brand-icons.js';
+
+// Who Analyst helps and how. These are use cases, not customer quotes.
+const card=(icon,meta,title,quote,tags)=>({image:icons[icon].soft,large:icons[icon].soft,meta,title,quote,tags});
+
 export default [
-  {
-    "image": "https://assets.21st.dev/42nd/studio/f11e5def9f32ce2c1631971e1e3abb53438c8cb1f2bf5c78080bfb470db0f682/assets/portrait-0.webp",
-    "meta": "Customer since 2025",
-    "title": "Banking tools that make starting easier",
-    "quote": "“Novo solved the challenges I faced as a new business, with QuickBooks integration, easy bank transfers, mailed checks, and invoicing. It’s been simple and seamless without a single issue.”",
-    "tags": [
-      "Joy O'Brien",
-      "Starboard Integrative Psychiatry LLC",
-      "Psychiatry"
-    ],
-    "large": "https://assets.21st.dev/42nd/studio/f11e5def9f32ce2c1631971e1e3abb53438c8cb1f2bf5c78080bfb470db0f682/assets/portrait-0-large.webp"
-  },
-  {
-    "image": "https://assets.21st.dev/42nd/studio/f11e5def9f32ce2c1631971e1e3abb53438c8cb1f2bf5c78080bfb470db0f682/assets/portrait-1.webp",
-    "meta": "Customer since 2022",
-    "title": "Clear finances without the hassle",
-    "quote": "“Novo simplified everything. The interface is clean, setup was easy, and I can always see what’s happening with my finances. It just works in the background, so I can focus on growing my business.”",
-    "tags": [
-      "Mike Taylor",
-      "Mike Taylor",
-      "Consultant"
-    ],
-    "large": "https://assets.21st.dev/42nd/studio/f11e5def9f32ce2c1631971e1e3abb53438c8cb1f2bf5c78080bfb470db0f682/assets/portrait-1-large.webp"
-  },
-  {
-    "image": "https://assets.21st.dev/42nd/studio/f11e5def9f32ce2c1631971e1e3abb53438c8cb1f2bf5c78080bfb470db0f682/assets/portrait-2.webp",
-    "meta": "Customer since 2025",
-    "title": "Built for ease, speed, and support",
-    "quote": "Choosing a small business bank felt overwhelming. I needed something simple, with quick access to funds and easy budgeting. Novo stood out for being user-friendly and having fast, reliable support when I needed it.",
-    "tags": [
-      "Sara Gilbert",
-      "Rooted in Community",
-      "Non-profit Child Welfare"
-    ],
-    "large": "https://assets.21st.dev/42nd/studio/f11e5def9f32ce2c1631971e1e3abb53438c8cb1f2bf5c78080bfb470db0f682/assets/portrait-2-large.webp"
-  },
-  {
-    "image": "https://assets.21st.dev/42nd/studio/f11e5def9f32ce2c1631971e1e3abb53438c8cb1f2bf5c78080bfb470db0f682/assets/portrait-3.webp",
-    "meta": "Customer since 2022",
-    "title": "Banking that actually keeps up with me",
-    "quote": "I wish my personal bank had 1/10th of Novo's functionality. It keeps everything organized — receipts, P&L statements, payments, and more. Vendors are always surprised by how easy and fast the payment request feature is. It says a lot!",
-    "tags": [
-      "Anna Schultz",
-      "Nana Studios (dba Studio Earl)",
-      "Set Design & Fabrication Studio"
-    ],
-    "large": "https://assets.21st.dev/42nd/studio/f11e5def9f32ce2c1631971e1e3abb53438c8cb1f2bf5c78080bfb470db0f682/assets/portrait-3-large.webp"
-  },
-  {
-    "image": "https://assets.21st.dev/42nd/studio/f11e5def9f32ce2c1631971e1e3abb53438c8cb1f2bf5c78080bfb470db0f682/assets/portrait-4.webp",
-    "meta": "Customer since 2021",
-    "title": "No delays, no friction, no headaches",
-    "quote": "Novo has completely simplified how I manage my business finances. I can track cash flow in real time, organize expenses, and move money fast. No delays, no friction. It keeps me focused on clients instead of fighting with outdated banking.",
-    "tags": [
-      "Adam Fernandez",
-      "A. Fernandez & Co., LLC",
-      "HR Consulting"
-    ],
-    "large": "https://assets.21st.dev/42nd/studio/f11e5def9f32ce2c1631971e1e3abb53438c8cb1f2bf5c78080bfb470db0f682/assets/portrait-4-large.webp"
-  }
+  card('FileSpreadsheet','For MIS executives','The daily report, done before your coffee','Upload the day’s Excel files, let Analyst clean them, and send the same report format to management every morning without rebuilding it by hand.',['Daily sales report','Auto-clean','Excel export']),
+  card('ChartColumn','For sales operations','Know which region is behind, today','Ask “Which region is below target this month?” and get the table and chart straight away, then save it to the dashboard so it stays current.',['Target vs achievement','Region-wise summary','Dashboard']),
+  card('TableProperties','For finance and accounts','Month-end numbers without the copy-paste','Combine branch files into one table, spot duplicates and wrong entries with the data check, and download a clean Excel or PDF for review.',['Monthly MIS pack','Combine files','Data check']),
+  card('Contact','For HR and admin','Employee and customer records in one place','Keep records checked when they are saved and searchable later, then ask questions about them like any other data.',['Records','Attendance summary','Search']),
+  card('Bell','For business owners','Hear about problems before they grow','Set an alert when collections fall or stock runs low, and get a scheduled email with the numbers that matter.',['Alerts','Scheduled emails','Pending collections']),
 ];

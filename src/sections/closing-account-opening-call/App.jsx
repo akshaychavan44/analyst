@@ -31,10 +31,10 @@ export default function App(){
   return <main><section className="closing-cta" aria-label="CTA breaker">
     <Corners/>
     <div className="content">
-      <h2 ref={title}><p>Banking that</p><p>knows what you're</p><p>up against</p></h2>
+      <h2 ref={title}><p>Reports that</p><p>write themselves</p><p>every morning</p></h2>
       <div className="actions">
-        <p className="subtitle">Running a business is hard enough. Your bank should make it easier to get paid, move money, and stay on top of cash.</p>
-        <a className="account-button" href="https://onboarding.novo.co/signup" target="_blank" rel="noopener noreferrer"><span className="label-wrapper"><span className="label-viewport"><span className="label-track"><span className="label">Open account</span><span className="label" aria-hidden="true">Open account</span></span></span></span></a>
+        <p className="subtitle">Your day is busy enough. Let Analyst collect, clean and report the numbers, so you can focus on what they mean.</p>
+        <a className="account-button" href="/workspace"><span className="label-wrapper"><span className="label-viewport"><span className="label-track"><span className="label">Get started free</span><span className="label" aria-hidden="true">Get started free</span></span></span></span></a>
       </div>
     </div>
     <Corners bottom/>

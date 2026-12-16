@@ -53,3 +53,25 @@
 
 /* Keep the keyboard "skip" link hidden until focused, now that the header can be pinned anywhere. */
 .site-navigation-and-banking-root .skip:not(:focus) { clip-path: inset(50%); }
+
+/* Analyst brand mark used in the header. */
+.site-navigation-and-banking-root .brand-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font: 600 24px/1 Founders, Helvetica, Arial, sans-serif;
+  letter-spacing: -0.02em;
+  color: #000;
+}
+.site-navigation-and-banking-root .logo .brand-logo img {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+}
+@media (max-width: 1024px) {
+  .site-navigation-and-banking-root .brand-logo { font-size: 20px; gap: 8px; }
+  .site-navigation-and-banking-root .logo .brand-logo img { width: 26px; height: 26px; border-radius: 8px; }
+}
+.site-navigation-and-banking-root .logo { text-decoration: none; }
+.site-navigation-and-banking-root .mobile-bottom > a:first-child { width: auto; }
+.footer-root .search-trigger { text-decoration: none; }

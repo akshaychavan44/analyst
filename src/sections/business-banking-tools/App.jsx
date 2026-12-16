@@ -1,11 +1,12 @@
 "use client";
 import React, {useEffect, useRef} from 'react';
+import {icons} from '../brand-icons.js';
 
 const cards = [
-  {title:'Get Paid', description:'Send invoices, accept payments, and know when the money will land.', image:'https://assets.21st.dev/42nd/studio/1785a8a115d933654d3530bd9f4d6a26587dce5234ea6df1ce7852d8b13de3b9/assets/get-paid.png', href:'https://www.novo.co/business-payments/accept-payments-online'},
-  {title:'Send and Pay', description:'Pay vendors, contractors, and bills fast, however you need to.', image:'https://assets.21st.dev/42nd/studio/1785a8a115d933654d3530bd9f4d6a26587dce5234ea6df1ce7852d8b13de3b9/assets/send-pay.png', href:'https://www.novo.co/business-payments'},
-  {title:'Spend', description:'Use cards, track expenses, and see where every dollar goes.', image:'https://assets.21st.dev/42nd/studio/1785a8a115d933654d3530bd9f4d6a26587dce5234ea6df1ce7852d8b13de3b9/assets/spend.png', href:'https://www.novo.co/business-expenses'},
-  {title:'Plan and Protect', description:'Set aside money for taxes and big expenses so nothing catches you off guard.', image:'https://assets.21st.dev/42nd/studio/1785a8a115d933654d3530bd9f4d6a26587dce5234ea6df1ce7852d8b13de3b9/assets/plan-protect.png', href:'https://www.novo.co/business-planning'}
+  {title:'Collect', description:'Bring in Excel, CSV and Google Sheets, and combine files into one table.', image:icons.FileSpreadsheet.soft, href:'/workspace'},
+  {title:'Clean', description:'Fix spellings, blanks and duplicates, and see a clear list of what changed.', image:icons.Wand2.soft, href:'/workspace'},
+  {title:'Ask', description:'Ask in plain English and get a table, a chart and the SQL behind it.', image:icons.MessageSquareText.soft, href:'/workspace'},
+  {title:'Report', description:'Save reports to a live dashboard and email them on a schedule.', image:icons.LayoutDashboard.soft, href:'/dashboard'}
 ];
 
 function AnimatedHeading(){
@@ -30,14 +31,14 @@ function AnimatedHeading(){
     update();addEventListener('scroll',onScroll,{passive:true});addEventListener('resize',onScroll);
     return ()=>{cancelAnimationFrame(frame);removeEventListener('scroll',onScroll);removeEventListener('resize',onScroll)};
   },[]);
-  return <h2 ref={ref} aria-label="Business banking you deserve">{'Business banking you deserve'.split(' ').map((word,i)=><React.Fragment key={word}>{i>0?' ':null}<span className="word" aria-hidden="true">{[...word].map((letter,j)=><span className="letter" key={j}>{letter}</span>)}</span></React.Fragment>)}</h2>;
+  return <h2 ref={ref} aria-label="Everything your MIS work needs">{'Everything your MIS work needs'.split(' ').map((word,i)=><React.Fragment key={word}>{i>0?' ':null}<span className="word" aria-hidden="true">{[...word].map((letter,j)=><span className="letter" key={j}>{letter}</span>)}</span></React.Fragment>)}</h2>;
 }
 
 export default function App(){
- return <main><section className="banking-tools" aria-label="Business banking tools">
+ return <main><section className="banking-tools" id="features" aria-label="Analyst features">
    <div className="section-heading container">
      <AnimatedHeading />
-     <div className="cta"><a className="account-button" href="https://onboarding.novo.co/signup" target="_blank" rel="noopener noreferrer"><span className="label-viewport"><span className="label-track"><span>Open account</span><span aria-hidden="true">Open account</span></span></span></a></div>
+     <div className="cta"><a className="account-button" href="/workspace"><span className="label-viewport"><span className="label-track"><span>Get started</span><span aria-hidden="true">Get started</span></span></span></a></div>
    </div>
    <div className="cards-wrap container"><div className="cards-grid">{cards.map(card=><a className="card-link" key={card.title} href={card.href}><article className="card"><div className="card-image"><img src={card.image} alt="" /></div><div className="card-content"><h3>{card.title}<span className="chevron" aria-hidden="true">›</span></h3><p>{card.description}</p></div></article></a>)}</div></div>
  </section></main>
