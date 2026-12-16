@@ -75,3 +75,12 @@
 .site-navigation-and-banking-root .logo { text-decoration: none; }
 .site-navigation-and-banking-root .mobile-bottom > a:first-child { width: auto; }
 .footer-root .search-trigger { text-decoration: none; }
+
+/* The free brand font is a little lighter and wider than the original,
+   so the big uppercase headlines get a heavier weight and tighter spacing. */
+.independent-business-banking-root .title,
+.closing-account-opening-call-root h2,
+.how-to-put-novo-to-work-root .title-strip h1 {
+  font-weight: 700;
+  letter-spacing: -0.045em;
+}

@@ -18,11 +18,11 @@ const NAV: { href: string; label: string; page: Page; Icon: typeof Settings }[] 
 
 export function Logo() {
   return (
-    <Link href="/workspace" className="flex items-center gap-2 font-semibold tracking-tight text-zinc-900">
-      <span className="grid place-items-center size-8 rounded-lg bg-gradient-to-br from-indigo-500 to-blue-600 text-white shadow-sm">
+    <Link href="/workspace" className="flex items-center gap-2.5 font-semibold tracking-[-0.02em] text-black">
+      <span className="grid place-items-center size-8 rounded-[9px] bg-gradient-to-br from-indigo-500 to-blue-600 text-white">
         <ChartColumn className="size-4.5" strokeWidth={2.5} />
       </span>
-      <span className="text-[17px]">Analyst</span>
+      <span className="text-[22px]">Analyst</span>
     </Link>
   );
 }
@@ -56,12 +56,12 @@ function ProfileMenu({ email }: { email: string | null }) {
         onClick={() => setOpen((o) => !o)}
         aria-label="Account menu"
         aria-expanded={open}
-        className="grid place-items-center size-9 rounded-full bg-gradient-to-br from-indigo-500 to-blue-600 text-white text-sm font-semibold shadow-sm ring-2 ring-white hover:ring-indigo-100 transition"
+        className="grid place-items-center size-10 rounded-full bg-black text-white text-sm font-semibold hover:bg-[#261e82] transition-colors"
       >
         {initial}
       </button>
       {open && (
-        <div className="absolute right-0 mt-2 w-64 rounded-xl border border-zinc-200 bg-white shadow-lg py-1.5 z-50">
+        <div className="absolute right-0 mt-2 w-64 rounded-2xl bg-white shadow-[0_20px_40px_-12px_rgba(17,17,16,0.18)] ring-1 ring-black/5 py-1.5 z-50">
           <div className="px-3.5 py-2.5 border-b border-zinc-100 flex items-center gap-3">
             <span className="grid place-items-center size-9 shrink-0 rounded-full bg-gradient-to-br from-indigo-500 to-blue-600 text-white text-sm font-semibold">
               {initial}
@@ -100,16 +100,16 @@ export function AppHeader({ email, active }: { email: string | null; active: Pag
   return (
     <>
       <IdleGuard />
-      <header className="sticky top-0 z-40 border-b border-zinc-200/80 bg-white/85 backdrop-blur supports-[backdrop-filter]:bg-white/70">
-        <div className="mx-auto max-w-6xl h-14 px-4 flex items-center justify-between gap-4">
+      <header className="sticky top-0 z-40 bg-canvas/90 backdrop-blur supports-[backdrop-filter]:bg-canvas/75">
+        <div className="mx-auto max-w-6xl h-16 px-4 flex items-center justify-between gap-4">
           <Logo />
-          <nav className="hidden sm:flex items-center gap-1 rounded-lg bg-zinc-100 p-1">
+          <nav className="hidden sm:flex items-center gap-1">
             {NAV.filter((n) => n.page !== "settings").map(({ href, label, page, Icon }) => (
               <Link
                 key={href}
                 href={href}
-                className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition ${
-                  active === page ? "bg-white text-zinc-900 shadow-sm" : "text-zinc-600 hover:text-zinc-900"
+                className={`flex items-center gap-1.5 rounded-full px-4 py-2 text-[15px] font-medium transition ${
+                  active === page ? "bg-black text-white" : "text-zinc-700 hover:text-black hover:bg-white"
                 }`}
               >
                 <Icon className="size-4" /> {label}
@@ -121,14 +121,14 @@ export function AppHeader({ email, active }: { email: string | null; active: Pag
       </header>
 
       {/* Phone: app-style tab bar at the bottom */}
-      <nav className="sm:hidden fixed bottom-0 inset-x-0 z-40 border-t border-zinc-200 bg-white/95 backdrop-blur pb-[env(safe-area-inset-bottom)]">
+      <nav className="sm:hidden fixed bottom-0 inset-x-0 z-40 rounded-t-3xl bg-black text-white pb-[env(safe-area-inset-bottom)]">
         <div className="grid h-14" style={{ gridTemplateColumns: `repeat(${NAV.length}, minmax(0, 1fr))` }}>
           {NAV.map(({ href, label, page, Icon }) => (
             <Link
               key={href}
               href={href}
               className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${
-                active === page ? "text-indigo-600" : "text-zinc-500"
+                active === page ? "text-white" : "text-white/50"
               }`}
             >
               <Icon className="size-5" strokeWidth={active === page ? 2.4 : 2} />

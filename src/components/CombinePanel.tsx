@@ -231,7 +231,7 @@ export function CombinePanel({
           <button
             onClick={run}
             disabled={busy || (mode === "append" ? picked.length < 2 : !baseKey || !lookKey)}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50 shrink-0"
+            className="inline-flex items-center gap-1.5 rounded-lg btn-primary px-3.5 py-2 text-sm font-medium text-white disabled:opacity-50 shrink-0"
           >
             {busy && <LoaderCircle className="size-4 animate-spin" />} {mode === "append" ? "Append tables" : "Combine"}
           </button>

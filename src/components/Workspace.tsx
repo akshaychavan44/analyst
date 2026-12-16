@@ -330,7 +330,7 @@ export function Workspace({ email }: { email: string | null }) {
   const ready = tables.length > 0;
 
   return (
-    <div className="flex-1 flex flex-col bg-zinc-50 min-h-dvh">
+    <div className="flex-1 flex flex-col bg-canvas min-h-dvh">
       <AppHeader email={email} active="workspace" />
       <input
         ref={fileInput}
@@ -346,7 +346,7 @@ export function Workspace({ email }: { email: string | null }) {
 
       <main className="flex-1 w-full max-w-3xl mx-auto px-4 pt-5 pb-44 sm:pb-36 space-y-5">
         {/* Data */}
-        <section className="rounded-2xl border border-zinc-200 bg-white shadow-sm">
+        <section className="rounded-2xl bg-white">
           <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-zinc-100">
             <div className="flex items-center gap-2">
               <Database className="size-4 text-indigo-600" />
@@ -377,7 +377,7 @@ export function Workspace({ email }: { email: string | null }) {
                 </button>
                 <button
                   onClick={() => fileInput.current?.click()}
-                  className="inline-flex items-center gap-1 rounded-lg bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-zinc-800"
+                  className="inline-flex items-center gap-1 rounded-lg btn-primary px-2.5 py-1.5 text-xs font-medium text-white"
                 >
                   <Plus className="size-3.5" /> Add file
                 </button>
@@ -431,7 +431,7 @@ export function Workspace({ email }: { email: string | null }) {
                     className="w-full rounded-lg border border-zinc-200 pl-9 pr-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400"
                   />
                 </div>
-                <button className="rounded-lg bg-zinc-900 text-white text-sm font-medium px-4 hover:bg-zinc-800">Add</button>
+                <button className="rounded-lg btn-primary text-white text-sm font-medium px-4">Add</button>
               </form>
             )}
             {(sheetOpen || (!ready && !restoring)) && (
@@ -581,7 +581,7 @@ export function Workspace({ email }: { email: string | null }) {
             <span className="mx-auto grid place-items-center size-11 rounded-full bg-indigo-50 text-indigo-600 mb-2">
               <Sparkles className="size-5" />
             </span>
-            <p className="font-medium">Ask anything about your data</p>
+            <p className="text-3xl sm:text-4xl font-medium tracking-[-0.02em] text-black">Ask anything about your data</p>
             <p className="text-sm text-zinc-500">Type a question below, in plain English. Try one of these:</p>
             <div className="flex flex-wrap justify-center gap-2 mt-3">
               <button
@@ -625,7 +625,7 @@ export function Workspace({ email }: { email: string | null }) {
         ))}
 
         {asking && (
-          <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm">
+          <div className="rounded-2xl bg-white p-5">
             <div className="flex items-center gap-2 text-sm text-zinc-600">
               <LoaderCircle className="size-4 animate-spin text-indigo-600" /> Working out the answer…
             </div>
@@ -641,7 +641,7 @@ export function Workspace({ email }: { email: string | null }) {
       {/* Question box, always at the bottom */}
       <div className="fixed inset-x-0 bottom-14 sm:bottom-0 z-30 bg-gradient-to-t from-zinc-50 via-zinc-50/95 to-transparent pt-6 pb-3 sm:pb-5 px-4">
         <form
-          className="max-w-3xl mx-auto flex items-end gap-2 rounded-2xl border border-zinc-200 bg-white shadow-lg shadow-zinc-200/60 p-2 focus-within:border-indigo-300 focus-within:ring-4 focus-within:ring-indigo-500/10"
+          className="max-w-3xl mx-auto flex items-end gap-2 rounded-2xl bg-white shadow-lg shadow-zinc-200/60 p-2 focus-within:border-indigo-300 focus-within:ring-4 focus-within:ring-indigo-500/10"
           onSubmit={(e) => {
             e.preventDefault();
             ask(question);
@@ -674,7 +674,7 @@ export function Workspace({ email }: { email: string | null }) {
           <button
             disabled={!ready || asking || !question.trim()}
             aria-label="Ask"
-            className="grid place-items-center size-10 shrink-0 rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 disabled:bg-zinc-200 disabled:text-zinc-400 transition"
+            className="grid place-items-center size-10 shrink-0 rounded-xl btn-primary text-white disabled:bg-zinc-200 disabled:text-zinc-400 transition"
           >
             {asking ? <LoaderCircle className="size-5 animate-spin" /> : <ArrowUp className="size-5" />}
           </button>
@@ -710,9 +710,9 @@ function AnswerCard({
   return (
     <article className="space-y-2">
       <div className="flex justify-end">
-        <p className="max-w-[85%] rounded-2xl rounded-br-md bg-indigo-600 text-white text-sm px-3.5 py-2">{answer.question}</p>
+        <p className="max-w-[85%] rounded-2xl rounded-br-md bg-[#3d44e3] text-white text-sm px-3.5 py-2">{answer.question}</p>
       </div>
-      <section className="rounded-2xl border border-zinc-200 bg-white p-4 sm:p-5 space-y-4 shadow-sm">
+      <section className="rounded-2xl bg-white p-4 sm:p-5 space-y-4">
         <div className="flex justify-between gap-3">
           <div className="min-w-0">
             <h3 className="font-semibold text-[17px] leading-snug">{answer.title}</h3>
@@ -740,7 +740,7 @@ function AnswerCard({
 
         <div className="flex flex-wrap gap-2">
           {answer.result && !saving && (
-            <button onClick={() => setSaving(true)} className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-700">
+            <button onClick={() => setSaving(true)} className="inline-flex items-center gap-1.5 rounded-lg btn-primary px-3 py-1.5 text-xs font-medium text-white">
               <Bookmark className="size-3.5" /> Save as report
             </button>
           )}
@@ -791,7 +791,7 @@ function AnswerCard({
               rows={Math.min(14, sql.split("\n").length + 1)}
               className="w-full font-mono text-xs rounded-lg border border-zinc-200 p-3 bg-zinc-50"
             />
-            <button onClick={() => onRerun(sql)} className="rounded-lg bg-zinc-900 text-white text-xs font-medium px-3 py-1.5">
+            <button onClick={() => onRerun(sql)} className="rounded-lg btn-primary text-white text-xs font-medium px-3 py-1.5">
               Run edited SQL
             </button>
           </div>

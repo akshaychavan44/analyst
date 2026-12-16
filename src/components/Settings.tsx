@@ -9,7 +9,7 @@ import { AppHeader } from "./AppHeader";
 
 function Card({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }) {
   return (
-    <section className="rounded-2xl border border-zinc-200 bg-white shadow-sm">
+    <section className="rounded-2xl bg-white">
       <h2 className="flex items-center gap-2 px-4 sm:px-5 py-3 border-b border-zinc-100 text-sm font-semibold">
         <span className="text-indigo-600">{icon}</span> {title}
       </h2>
@@ -58,10 +58,10 @@ export function Settings({ email }: { email: string | null }) {
   const initial = (email?.trim()[0] ?? "?").toUpperCase();
 
   return (
-    <div className="flex-1 flex flex-col bg-zinc-50 min-h-dvh">
+    <div className="flex-1 flex flex-col bg-canvas min-h-dvh">
       <AppHeader email={email} active="settings" />
       <main className="w-full max-w-2xl mx-auto px-4 pt-5 pb-24 sm:py-8 space-y-5">
-        <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
+        <h1 className="text-4xl sm:text-5xl font-medium tracking-[-0.02em] mb-2">Settings</h1>
 
         <Card icon={<User className="size-4" />} title="Account">
           <div className="flex items-center gap-3">
@@ -80,7 +80,7 @@ export function Settings({ email }: { email: string | null }) {
             <input type="password" autoComplete="new-password" placeholder="New password (6+ characters)" value={password} onChange={(e) => setPassword(e.target.value)} className={input} />
             <input type="password" autoComplete="new-password" placeholder="Type it again" value={confirm} onChange={(e) => setConfirm(e.target.value)} className={input} />
             <div className="flex items-center gap-3">
-              <button disabled={pwBusy || !password} className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 text-white font-medium px-4 py-2 hover:bg-indigo-700 disabled:opacity-50">
+              <button disabled={pwBusy || !password} className="inline-flex items-center gap-1.5 rounded-lg btn-primary text-white font-medium px-4 py-2 disabled:opacity-50">
                 {pwBusy && <LoaderCircle className="size-4 animate-spin" />} Save password
               </button>
               {pwMsg && <span className={pwMsg.ok ? "text-emerald-700" : "text-red-600"}>{pwMsg.text}</span>}

@@ -38,7 +38,7 @@ export function QualityPanel({ table, report }: { table: TableInfo; report: Qual
         {!clean && (
           <button
             onClick={() => setSending((s) => !s)}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-indigo-700"
+            className="inline-flex items-center gap-1.5 rounded-lg btn-primary px-2.5 py-1.5 text-xs font-medium text-white"
           >
             <Send className="size-3.5" /> Send to team
           </button>

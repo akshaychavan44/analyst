@@ -131,15 +131,15 @@ export function Records({ email }: { email: string | null }) {
   }
 
   return (
-    <div className="flex-1 flex flex-col bg-zinc-50 min-h-dvh">
+    <div className="flex-1 flex flex-col bg-canvas min-h-dvh">
       <AppHeader email={email} active="records" />
       <main className="px-4 pt-5 pb-24 sm:py-8 space-y-5 max-w-6xl w-full mx-auto">
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight">Records</h1>
+            <h1 className="text-4xl sm:text-5xl font-medium tracking-[-0.02em] mb-2">Records</h1>
             <p className="text-sm text-zinc-600">Customer and employee details in one place: checked when saved, searchable, and ready for questions.</p>
           </div>
-          <button onClick={() => setCreating(true)} className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-3 py-2 text-sm font-medium text-white hover:bg-zinc-800">
+          <button onClick={() => setCreating(true)} className="inline-flex items-center gap-1.5 rounded-lg btn-primary px-3 py-2 text-sm font-medium text-white">
             <ListPlus className="size-4" /> New list
           </button>
         </div>
@@ -211,13 +211,13 @@ export function Records({ email }: { email: string | null }) {
         )}
 
         {list && (
-          <section className="rounded-2xl border border-zinc-200 bg-white shadow-sm">
+          <section className="rounded-2xl bg-white">
             <div className="flex flex-wrap items-center gap-2 px-4 py-3 border-b border-zinc-100">
               <div className="relative flex-1 min-w-48">
                 <Search className="size-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${list.name.toLowerCase()} (name, phone, city…)`} className={`${input} pl-9`} />
               </div>
-              <button onClick={() => setEditing("new")} className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-700">
+              <button onClick={() => setEditing("new")} className="inline-flex items-center gap-1.5 rounded-lg btn-primary px-3 py-1.5 text-xs font-medium text-white">
                 <Plus className="size-3.5" /> Add
               </button>
               <button onClick={() => setImporting((o) => !o)} className={btn}>
@@ -386,7 +386,7 @@ function RecordForm({ list, row, onClose, onSaved }: { list: RecordList; row: Re
           ))}
         </ul>
       )}
-      <button disabled={busy} className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50">
+      <button disabled={busy} className="inline-flex items-center gap-1.5 rounded-lg btn-primary px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50">
         {busy && <LoaderCircle className="size-4 animate-spin" />} Save
       </button>
     </form>
@@ -478,7 +478,7 @@ function ImportPanel({
       </div>
       <input ref={fileRef} type="file" accept=".xlsx,.xlsm,.csv,.tsv,.txt" className="hidden" onChange={(e) => pick(e.target.files?.[0])} />
       {!file && (
-        <button onClick={() => fileRef.current?.click()} className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-3 py-1.5 text-sm font-medium text-white">
+        <button onClick={() => fileRef.current?.click()} className="inline-flex items-center gap-1.5 rounded-lg btn-primary px-3 py-1.5 text-sm font-medium text-white">
           <FileUp className="size-4" /> Choose file
         </button>
       )}
@@ -513,7 +513,7 @@ function ImportPanel({
               </label>
             </div>
           )}
-          <button onClick={run} disabled={busy} className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50">
+          <button onClick={run} disabled={busy} className="inline-flex items-center gap-1.5 rounded-lg btn-primary px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50">
             {busy && <LoaderCircle className="size-4 animate-spin" />} Import {file.rows.length.toLocaleString()} rows
           </button>
         </>
@@ -658,7 +658,7 @@ function NewListForm({ onClose, onCreated }: { onClose: () => void; onCreated: (
         </div>
       )}
       {error && <p className="text-xs text-red-700 bg-red-50 rounded-lg p-2">{error}</p>}
-      <button disabled={busy} className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50">
+      <button disabled={busy} className="inline-flex items-center gap-1.5 rounded-lg btn-primary px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50">
         {busy && <LoaderCircle className="size-4 animate-spin" />} Create list
       </button>
     </form>

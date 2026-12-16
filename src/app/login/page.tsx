@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { ChartColumn } from "lucide-react";
@@ -95,22 +97,28 @@ function LoginCard() {
     <button
       type="button"
       onClick={() => switchMode(m)}
-      className={`flex-1 py-2 text-sm font-medium border-b-2 ${mode === m ? "border-indigo-600 text-indigo-700" : "border-transparent text-zinc-500"}`}
+      className={`flex-1 rounded-full py-2 text-sm font-medium transition ${mode === m ? "bg-black text-white" : "text-zinc-600 hover:text-black"}`}
     >
       {label}
     </button>
   );
 
   return (
-    <main className="flex-1 flex items-center justify-center p-4 sm:p-8 bg-zinc-50 min-h-dvh">
-      <div className="w-full max-w-sm rounded-2xl border border-zinc-200 bg-white p-6 sm:p-8 shadow-sm space-y-5">
-        <div className="text-center space-y-2">
-          <span className="mx-auto grid place-items-center size-12 rounded-2xl bg-gradient-to-br from-indigo-500 to-blue-600 text-white shadow-md">
-            <ChartColumn className="size-6" strokeWidth={2.5} />
-          </span>
-          <h1 className="text-2xl font-semibold tracking-tight">Analyst</h1>
-          <p className="text-sm text-zinc-500">Your AI MIS analyst</p>
-        </div>
+    <main className="relative flex-1 flex flex-col items-center justify-center gap-10 px-4 py-16 sm:p-8 bg-canvas min-h-dvh">
+      <Corners />
+      <Link href="/" className="absolute top-5 left-5 sm:top-8 sm:left-10 flex items-center gap-2.5 font-semibold tracking-[-0.02em] text-black">
+        <span className="grid place-items-center size-8 rounded-[9px] bg-gradient-to-br from-indigo-500 to-blue-600 text-white">
+          <ChartColumn className="size-4.5" strokeWidth={2.5} />
+        </span>
+        <span className="text-[22px]">Analyst</span>
+      </Link>
+      <h1 className="display text-center text-[44px] sm:text-[72px] !leading-[0.95]">
+        {mode === "signup" ? "Start" : "Welcome"}
+        <br />
+        <span className="bg-indigo-200 px-1.5 box-decoration-clone">{mode === "signup" ? "for free" : "back"}</span>
+      </h1>
+      <div className="w-full max-w-sm rounded-3xl bg-white p-6 sm:p-8 space-y-5">
+        <p className="text-sm text-zinc-500 text-center">Your AI MIS analyst</p>
         {(mode === "link" || mode === "reset") && (
           <p className="text-sm text-zinc-600 text-center">
             {mode === "reset"
@@ -119,7 +127,7 @@ function LoginCard() {
           </p>
         )}
         {(mode === "signin" || mode === "signup") && (
-          <div className="flex">
+          <div className="flex rounded-full bg-canvas p-1">
             {tab("signin", "Sign in")}
             {tab("signup", "Create account")}
           </div>
@@ -132,7 +140,7 @@ function LoginCard() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="you@example.com"
-            className="w-full rounded-lg border border-zinc-200 px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400"
+            className="w-full rounded-xl bg-canvas border border-transparent px-4 py-3 placeholder:text-zinc-400 focus:outline-none focus:bg-white focus:border-indigo-400 focus:ring-4 focus:ring-indigo-500/10"
           />
           {(mode === "signin" || mode === "signup") && (
             <input
@@ -143,12 +151,12 @@ function LoginCard() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder={mode === "signup" ? "Choose a password (6+ characters)" : "Password"}
-              className="w-full rounded-lg border border-zinc-200 px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400"
+              className="w-full rounded-xl bg-canvas border border-transparent px-4 py-3 placeholder:text-zinc-400 focus:outline-none focus:bg-white focus:border-indigo-400 focus:ring-4 focus:ring-indigo-500/10"
             />
           )}
           <button
             disabled={busy}
-            className="w-full rounded-lg bg-indigo-600 text-white px-4 py-2.5 font-medium hover:bg-indigo-700 disabled:opacity-50"
+            className="w-full rounded-xl btn-primary text-white px-4 py-3 font-medium disabled:opacity-50"
           >
             {busy
               ? "Please wait…"
@@ -177,5 +185,25 @@ function LoginCard() {
         </p>
       </div>
     </main>
+  );
+}
+
+/** The four rounded corner marks from the landing page hero. */
+function Corners() {
+  const d = [
+    "M0 11.111c0 .491.398.889.889.889H10a2 2 0 0 0 2-2V.889A.89.89 0 0 0 11.111 0C4.975 0 0 4.975 0 11.111",
+    "M0 10a2 2 0 0 0 2 2h9.111c.491 0 .889-.398.889-.889C12 4.975 7.025 0 .889 0A.89.89 0 0 0 0 .889z",
+    "M0 .889C0 7.025 4.975 12 11.111 12c.491 0 .889-.398.889-.889V2a2 2 0 0 0-2-2H.889A.89.89 0 0 0 0 .889",
+    "M0 11.111c0 .491.398.889.889.889C7.025 12 12 7.025 12 .889A.89.89 0 0 0 11.111 0H2a2 2 0 0 0-2 2z",
+  ];
+  const pos = ["top-24 left-5 sm:left-10", "top-24 right-5 sm:right-10", "bottom-5 left-5 sm:left-10", "bottom-5 right-5 sm:right-10"];
+  return (
+    <>
+      {d.map((path, i) => (
+        <svg key={i} viewBox="0 0 12 12" aria-hidden="true" className={`absolute size-3 hidden sm:block ${pos[i]}`}>
+          <path d={path} />
+        </svg>
+      ))}
+    </>
   );
 }

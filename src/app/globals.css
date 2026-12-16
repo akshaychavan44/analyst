@@ -1,6 +1,73 @@
 @import "tailwindcss";
 
+/* One look for the whole app, taken from the landing page:
+   warm off-white canvas, black buttons, a blue-violet accent,
+   soft rounded cards and the brand grotesk font. */
 @theme inline {
-  --font-sans: var(--font-geist-sans);
+  --font-sans: var(--font-brand);
   --font-mono: var(--font-geist-mono);
+}
+
+@theme {
+  --color-canvas: #f3f3f0;
+  --color-ink-hover: #261e82;
+
+  /* Accent: the landing page's blue-violet (#3d44e3). */
+  --color-indigo-50: #eef0ff;
+  --color-indigo-100: #e1e3fd;
+  --color-indigo-200: #c9ccfa;
+  --color-indigo-300: #a8adf5;
+  --color-indigo-400: #7c82ee;
+  --color-indigo-500: #5a61ea;
+  --color-indigo-600: #3d44e3;
+  --color-indigo-700: #2f34c2;
+  --color-indigo-800: #261e82;
+  --color-indigo-900: #1d1760;
+
+  /* Warm greys that sit on the off-white canvas. */
+  --color-zinc-50: #f7f7f4;
+  --color-zinc-100: #efeeea;
+  --color-zinc-200: #e4e3de;
+  --color-zinc-300: #d3d2cc;
+  --color-zinc-400: #a5a49e;
+  --color-zinc-500: #6f6e69;
+  --color-zinc-600: #565550;
+  --color-zinc-700: #3d3c38;
+  --color-zinc-800: #252522;
+  --color-zinc-900: #111110;
+
+  /* Rounder corners, like the landing page cards and buttons. */
+  --radius-md: 0.625rem;
+  --radius-lg: 0.75rem;
+  --radius-xl: 1rem;
+  --radius-2xl: 1.5rem;
+  --radius-3xl: 2rem;
+
+  --shadow-sm: 0 1px 2px rgb(17 17 16 / 0.04);
+}
+
+body {
+  letter-spacing: 0.002em;
+}
+
+/* Primary buttons are black and turn deep violet on hover, as on the landing page. */
+@layer components {
+.btn-primary {
+  background: #000;
+  color: #fff;
+  transition: background-color 0.4s cubic-bezier(0.25, 0.9, 0.35, 1);
+}
+.btn-primary:hover:not(:disabled) {
+  background: var(--color-ink-hover);
+}
+}
+
+/* Big uppercase headline style from the landing page. */
+@layer components {
+  .display {
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: -0.035em;
+    line-height: 0.88;
+  }
 }

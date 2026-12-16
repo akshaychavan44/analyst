@@ -114,7 +114,7 @@ export function SaveReportPanel({
       </p>
       {error && <p className="text-sm text-red-600">{error}</p>}
       <div className="flex gap-2">
-        <button onClick={save} disabled={Boolean(status)} className="rounded-lg bg-indigo-600 text-white text-sm px-4 py-1.5 disabled:opacity-60">
+        <button onClick={save} disabled={Boolean(status)} className="rounded-lg btn-primary text-white text-sm px-4 py-1.5 disabled:opacity-60">
           {status ?? "Save report"}
         </button>
         <button onClick={onClose} disabled={Boolean(status)} className="rounded-lg border border-zinc-200 text-sm px-3 py-1.5">

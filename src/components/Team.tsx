@@ -107,11 +107,11 @@ export function Team({ email }: { email: string | null }) {
   ).sort((a, b) => b[1] - a[1]);
 
   return (
-    <div className="flex-1 flex flex-col bg-zinc-50 min-h-dvh">
+    <div className="flex-1 flex flex-col bg-canvas min-h-dvh">
       <AppHeader email={email} active="team" />
       <main className="px-4 pt-5 pb-24 sm:py-8 space-y-6 max-w-4xl w-full mx-auto">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Team</h1>
+          <h1 className="text-4xl sm:text-5xl font-medium tracking-[-0.02em] mb-2">Team</h1>
           <p className="text-sm text-zinc-600">Problems found by the data check, sent to the person who fixes them, tracked until fixed.</p>
         </div>
 
@@ -128,7 +128,7 @@ export function Team({ email }: { email: string | null }) {
         )}
 
         {/* Tracker */}
-        <section className="rounded-2xl border border-zinc-200 bg-white shadow-sm">
+        <section className="rounded-2xl bg-white">
           <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-zinc-100">
             <h2 className="flex items-center gap-2 font-semibold text-sm">
               <CircleDot className="size-4 text-indigo-600" /> Problem tracker
@@ -226,7 +226,7 @@ export function Team({ email }: { email: string | null }) {
         </section>
 
         {/* Owners */}
-        <section className="rounded-2xl border border-zinc-200 bg-white shadow-sm">
+        <section className="rounded-2xl bg-white">
           <div className="px-4 py-3 border-b border-zinc-100">
             <h2 className="flex items-center gap-2 font-semibold text-sm">
               <Users className="size-4 text-indigo-600" /> Who looks after which data
@@ -269,7 +269,7 @@ export function Team({ email }: { email: string | null }) {
               <input placeholder="Column contains, e.g. phone" value={form.column_match} onChange={(e) => setForm({ ...form, column_match: e.target.value })} className={input} />
               <button
                 disabled={adding}
-                className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-zinc-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-zinc-800 disabled:opacity-50"
+                className="inline-flex items-center justify-center gap-1.5 rounded-lg btn-primary px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50"
               >
                 <Plus className="size-4" /> Add person
               </button>

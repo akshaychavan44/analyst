@@ -99,12 +99,12 @@ export function Dashboard({ email }: { email: string | null }) {
   }, [data, refresh]);
 
   return (
-    <div className="flex-1 flex flex-col bg-zinc-50 min-h-dvh">
+    <div className="flex-1 flex flex-col bg-canvas min-h-dvh">
       <AppHeader email={email} active="dashboard" />
       <main className="px-4 pt-5 pb-24 sm:py-8 space-y-6 max-w-6xl w-full mx-auto">
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1>
+            <h1 className="text-4xl sm:text-5xl font-medium tracking-[-0.02em] mb-2">Dashboard</h1>
             <p className="text-sm text-zinc-600">Your saved reports, always on the latest data.</p>
           </div>
           {data && data.reports.length > 0 && (
@@ -136,7 +136,7 @@ export function Dashboard({ email }: { email: string | null }) {
         )}
 
         {data && data.reports.length === 0 && (
-          <div className="text-center border border-zinc-200 rounded-2xl p-10 bg-white shadow-sm space-y-2">
+          <div className="text-center rounded-2xl p-10 bg-white space-y-2">
             <span className="mx-auto grid place-items-center size-12 rounded-full bg-indigo-50 text-indigo-600">
               <ChartColumn className="size-6" />
             </span>
@@ -144,7 +144,7 @@ export function Dashboard({ email }: { email: string | null }) {
             <p className="text-sm text-zinc-600">
               Go to <b>Ask</b>, ask a question, then press <b>Save as report</b> on the answer.
             </p>
-            <Link href="/workspace" className="inline-flex items-center gap-1.5 mt-2 rounded-lg bg-indigo-600 text-white px-4 py-2 text-sm font-medium hover:bg-indigo-700">
+            <Link href="/workspace" className="inline-flex items-center gap-1.5 mt-2 rounded-lg btn-primary text-white px-4 py-2 text-sm font-medium">
               <Plus className="size-4" /> Ask a question
             </Link>
           </div>
@@ -230,7 +230,7 @@ function ReportCard({
     "inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white text-xs font-medium text-zinc-700 px-2.5 py-1.5 hover:bg-zinc-50 disabled:opacity-50";
 
   return (
-    <section className="rounded-2xl border border-zinc-200 bg-white p-4 sm:p-5 shadow-sm space-y-3 min-w-0">
+    <section className="rounded-2xl bg-white p-4 sm:p-5 space-y-3 min-w-0">
       <div className="flex justify-between gap-3">
         <div className="min-w-0">
           <h2 className="text-[17px] font-semibold leading-snug">{report.title}</h2>
@@ -396,7 +396,7 @@ function SettingsPanel({ report, defaultEmail, onSaved }: { report: Report; defa
     <div className="rounded-xl border border-zinc-200 bg-zinc-50/70 p-3 space-y-3">
       <ReportSettingsForm value={settings} onChange={setSettings} emailsText={emailsText} onEmailsText={setEmailsText} />
       {error && <p className="text-sm text-red-600">{error}</p>}
-      <button onClick={save} disabled={busy} className="rounded-md bg-indigo-600 text-white text-sm px-4 py-1.5 disabled:opacity-60">
+      <button onClick={save} disabled={busy} className="rounded-md btn-primary text-white text-sm px-4 py-1.5 disabled:opacity-60">
         {busy ? "Saving…" : "Save"}
       </button>
     </div>
@@ -478,7 +478,7 @@ function AlertsPanel({ report, alerts, onChanged }: { report: Report; alerts: Al
             </select>
             <input className={`${sel} w-24`} inputMode="decimal" value={threshold} onChange={(e) => setThreshold(e.target.value)} />
             {pct && <span>% or more</span>}
-            <button onClick={add} className="rounded-md bg-indigo-600 text-white text-sm px-3 py-1.5">
+            <button onClick={add} className="rounded-md btn-primary text-white text-sm px-3 py-1.5">
               Add alert
             </button>
           </div>
@@ -530,7 +530,7 @@ function DatasetsPanel({ datasets, onUpdated }: { datasets: Dataset[]; onUpdated
   }
 
   return (
-    <section className="rounded-2xl border border-zinc-200 bg-white p-4 sm:p-5 space-y-3 shadow-sm">
+    <section className="rounded-2xl bg-white p-4 sm:p-5 space-y-3">
       <div>
         <h2 className="text-[17px] font-semibold">Your saved data</h2>
         <p className="text-sm text-zinc-600">
