@@ -30,7 +30,8 @@ import { downloadExcel } from "@/lib/data/export";
 import { checkTable, dropTable, loadFile, loadGoogleSheet } from "@/lib/data/load";
 import { quoteIdent, runLimitedQuery, runQuery } from "@/lib/data/duckdb";
 import { forgetTable, loadAnswers, rememberTable, restoreTables, saveAnswers } from "@/lib/data/session";
-import { checkReadOnly } from "@/lib/data/sql-guard";
+import { checkAnswer, explainDbError, preflight, type AnswerCheck } from "@/lib/data/answer-check";
+import type { NumberCheck } from "@/lib/ask-core";
 import type { ChartSpec, QueryResult, TableInfo } from "@/lib/data/types";
 import { AppHeader } from "./AppHeader";
 import { SaveReportPanel } from "./SaveReportPanel";
@@ -54,6 +55,9 @@ interface Answer {
   error: string | null;
   /** Notes from the report format this answer was built from. */
   notes?: string;
+  /** How the app re-counts the key numbers (from the AI), and the result: "Checked" or "Please verify". */
+  checks?: NumberCheck[];
+  check?: AnswerCheck | null;
 }
 
 const EXAMPLES = [
@@ -266,17 +270,29 @@ export function Workspace({ email }: { email: string | null }) {
     });
     const body = await res.json();
     if (!res.ok) throw new Error(body.error ?? "The AI request failed.");
-    return body as { kind: "query" | "text"; sql: string; explanation: string; title: string; chart: ChartSpec };
+    return body as { kind: "query" | "text"; sql: string; explanation: string; title: string; chart: ChartSpec; checks?: NumberCheck[] };
   }
 
-  async function execSafely(sql: string): Promise<{ result: QueryResult | null; error: string | null }> {
-    const blocked = checkReadOnly(sql);
-    if (blocked) return { result: null, error: blocked };
+  /** Safety check, then runs the query, then re-counts the key numbers from the raw files. */
+  async function execSafely(
+    sql: string,
+    checks: NumberCheck[] = [],
+  ): Promise<{ result: QueryResult | null; error: string | null; check: AnswerCheck | null }> {
+    const pre = preflight(sql, tables);
+    if (pre.blocked) return { result: null, error: pre.blocked, check: null };
+    let result: QueryResult;
     try {
-      return { result: await runLimitedQuery(sql.trim().replace(/;\s*$/, "")), error: null };
+      result = await runLimitedQuery(sql.trim().replace(/;\s*$/, ""));
     } catch (e) {
-      return { result: null, error: e instanceof Error ? e.message : String(e) };
+      return { result: null, error: explainDbError(e instanceof Error ? e.message : String(e)), check: null };
     }
+    let check: AnswerCheck | null = null;
+    try {
+      check = await checkAnswer({ sql, result, checks, tables, run: (q) => runLimitedQuery(q, 15_000) });
+    } catch {
+      check = { status: "verify", reasons: ["The numbers could not be re-checked this time."] };
+    }
+    return { result, error: null, check };
   }
 
   async function ask(q: string, format?: ReportFormat) {
@@ -296,11 +312,11 @@ export function Workspace({ email }: { email: string | null }) {
         add({ question: q, ...ai, sql: "", chart: { type: "none", x: null, y: [] }, result: null, error: null });
         return;
       }
-      let run = await execSafely(ai.sql);
+      let run = await execSafely(ai.sql, ai.checks);
       if (run.error) {
         // One automatic retry: show the AI its error and let it fix the SQL.
         ai = await callAi(q, { sql: ai.sql, error: run.error }, format);
-        run = await execSafely(ai.sql);
+        run = await execSafely(ai.sql, ai.checks);
       }
       const chart = run.result ? resolveChart(ai.chart, run.result) : ai.chart;
       add({ question: q, ...ai, chart, ...run });
@@ -321,7 +337,7 @@ export function Workspace({ email }: { email: string | null }) {
   }
 
   async function rerun(id: string, sql: string) {
-    const run = await execSafely(sql);
+    const run = await execSafely(sql, answers.find((a) => a.id === id)?.checks);
     setAnswers((prev) =>
       prev.map((a) => (a.id === id ? { ...a, sql, ...run, chart: run.result ? resolveChart(a.chart, run.result) : a.chart } : a)),
     );
@@ -723,6 +739,7 @@ function AnswerCard({
           <div className="min-w-0">
             <h3 className="font-semibold text-[17px] leading-snug">{answer.title}</h3>
             {answer.explanation && <p className="text-sm text-zinc-600 mt-1 whitespace-pre-line">{answer.explanation}</p>}
+            {answer.result && answer.check && <TrustLabel check={answer.check} />}
           </div>
           <button onClick={onRemove} title="Remove this answer" className="text-zinc-300 hover:text-zinc-600 h-fit">
             <X className="size-4" />
@@ -804,5 +821,32 @@ function AnswerCard({
         )}
       </section>
     </article>
+  );
+}
+
+/** "Checked ✓" or "Please verify ⚠", with the short reasons behind it. */
+function TrustLabel({ check }: { check: AnswerCheck }) {
+  const [open, setOpen] = useState(check.status === "verify");
+  const ok = check.status === "checked";
+  return (
+    <div className="mt-2">
+      <button
+        onClick={() => setOpen((o) => !o)}
+        title={ok ? "The app re-counted the key numbers from your file and they match" : "Something in this answer needs a quick look"}
+        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium ${
+          ok ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-800"
+        }`}
+      >
+        {ok ? <CircleCheck className="size-3.5" /> : <TriangleAlert className="size-3.5" />}
+        {ok ? "Checked ✓" : "Please verify ⚠"}
+      </button>
+      {open && check.reasons.length > 0 && (
+        <ul className={`mt-1.5 space-y-0.5 text-xs ${ok ? "text-zinc-500" : "text-amber-900"}`}>
+          {check.reasons.map((r) => (
+            <li key={r}>• {r}</li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }

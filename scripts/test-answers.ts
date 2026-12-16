@@ -1,0 +1,158 @@
+/**
+ * Answer test set. Run after every update:
+ *   npm run test:answers            checks the app's safety + number checks on 20 known questions (no AI, free)
+ *   npm run test:answers -- --live  also asks the real AI each question (needs GOOGLE_GENERATIVE_AI_API_KEY)
+ * Exits with an error if anything fails, so it can also run in CI.
+ */
+import path from "node:path";
+import { DuckDBInstance, type DuckDBConnection } from "@duckdb/node-api";
+import { checkAnswer, preflight, type TableShape } from "../src/lib/data/answer-check";
+import { stripSemicolon } from "../src/lib/data/sql-guard";
+import type { Cell, QueryResult } from "../src/lib/data/types";
+import { CASES, TRAPS, type Expect } from "../tests/answers/cases";
+
+const DIR = path.join(__dirname, "..", "tests", "answers");
+const TABLES = ["sales", "customers", "managers"];
+
+async function setup(): Promise<{ conn: DuckDBConnection; tables: TableShape[] }> {
+  const db = await DuckDBInstance.create(":memory:");
+  const conn = await db.connect();
+  for (const t of TABLES) {
+    const file = path.join(DIR, `${t}.csv`).replace(/'/g, "''");
+    await conn.run(`CREATE TABLE ${t} AS SELECT * FROM read_csv_auto('${file}', header = true)`);
+  }
+  await conn.run("SET enable_external_access = false");
+  const tables: TableShape[] = [];
+  for (const t of TABLES) {
+    const r = await conn.runAndReadAll(`DESCRIBE ${t}`);
+    tables.push({ name: t, columns: r.getRowObjectsJS().map((c) => ({ name: String(c.column_name), type: String(c.column_type) })) });
+  }
+  return { conn, tables };
+}
+
+function toCell(v: unknown): Cell {
+  if (v === null || v === undefined) return null;
+  if (typeof v === "bigint") return Number(v);
+  if (typeof v === "number" || typeof v === "string" || typeof v === "boolean") return v;
+  const n = Number(v);
+  return Number.isNaN(n) ? String(v) : n;
+}
+
+const runner = (conn: DuckDBConnection) => async (sql: string): Promise<QueryResult> => {
+  const r = await conn.runAndReadAll(stripSemicolon(sql));
+  const names = r.columnNames();
+  const types = r.columnTypes().map(String);
+  return {
+    columns: names.map((n, i) => ({ name: n, type: types[i] })),
+    rows: r.getRowObjectsJS().map((row) => Object.fromEntries(names.map((n) => [n, toCell(row[n])]))),
+  };
+};
+
+const near = (a: unknown, b: number) => typeof a === "number" && Math.abs(a - b) <= Math.max(0.011, Math.abs(b) * 0.0005);
+
+/** Does the result give the known answer? Column names may differ, so values are matched. */
+function matches(result: QueryResult, expect: Expect): string | null {
+  if (expect.kind === "rows") return result.rows.length === expect.count ? null : `expected ${expect.count} rows, got ${result.rows.length}`;
+  if (expect.kind === "value") {
+    const ok = result.rows.length === 1 && Object.values(result.rows[0]).some((v) => near(v, expect.value));
+    return ok ? null : `expected ${expect.value}, got ${JSON.stringify(result.rows.slice(0, 2))}`;
+  }
+  for (const [label, value] of Object.entries(expect.values)) {
+    const row = result.rows.find((r) => Object.values(r).some((v) => String(v ?? "").trim().toLowerCase() === label.toLowerCase()));
+    if (!row || !Object.values(row).some((v) => near(v, value))) return `expected ${label} = ${value}, got ${JSON.stringify(row ?? "no row")}`;
+  }
+  return null;
+}
+
+async function main() {
+  const live = process.argv.includes("--live");
+  const { conn, tables } = await setup();
+  const run = runner(conn);
+  let failures = 0;
+  const fail = (msg: string) => {
+    failures++;
+    console.log(`  ✗ ${msg}`);
+  };
+
+  console.log(`\n1) Known questions with correct queries (${CASES.length}): answer must be right and labelled "Checked ✓"`);
+  for (const k of CASES) {
+    const pre = preflight(k.sql, tables);
+    if (pre.blocked) {
+      fail(`${k.question}: safety check blocked a correct query: ${pre.blocked}`);
+      continue;
+    }
+    const result = await run(k.sql);
+    const wrong = matches(result, k.expect);
+    const check = await checkAnswer({ sql: k.sql, result, checks: k.checks, tables, run });
+    if (wrong) fail(`${k.question}: ${wrong}`);
+    else if (check.status !== "checked") fail(`${k.question}: labelled "Please verify": ${check.reasons.join(" ")}`);
+    else console.log(`  ✓ ${k.question}`);
+  }
+
+  console.log(`\n2) Wrong-on-purpose queries (${TRAPS.length}): each must be blocked or labelled "Please verify ⚠"`);
+  for (const t of TRAPS) {
+    const pre = preflight(t.sql, tables);
+    if (t.expect === "blocked") {
+      if (pre.blocked) console.log(`  ✓ ${t.name}: blocked (${pre.blocked})`);
+      else fail(`${t.name}: was not blocked`);
+      continue;
+    }
+    if (pre.blocked) {
+      fail(`${t.name}: blocked, but should have run and been flagged`);
+      continue;
+    }
+    const result = await run(t.sql);
+    const check = await checkAnswer({ sql: t.sql, result, checks: t.checks, tables, run });
+    if (check.status === "verify") console.log(`  ✓ ${t.name}: flagged (${check.reasons[0]})`);
+    else fail(`${t.name}: was labelled "Checked ✓"`);
+  }
+
+  if (live) {
+    const { askAi } = await import("../src/lib/ask-core");
+    console.log(`\n3) Live: the real AI answers each question (${CASES.length})`);
+    const payloadTables = await Promise.all(
+      tables.map(async (t) => ({
+        name: t.name,
+        rowCount: Number((await run(`SELECT COUNT(*) AS n FROM ${t.name}`)).rows[0].n),
+        columns: t.columns,
+        sample: (await run(`SELECT * FROM ${t.name} LIMIT 3`)).rows,
+      })),
+    );
+    let right = 0;
+    let labelledOk = 0;
+    for (const k of CASES) {
+      try {
+        let ai = await askAi({ question: k.question, tables: payloadTables });
+        let pre = preflight(ai.sql, tables);
+        let result: QueryResult | null = null;
+        let error = pre.blocked;
+        if (!error) result = await run(ai.sql).catch((e) => ((error = String(e.message ?? e)), null));
+        if (error) {
+          ai = await askAi({ question: k.question, tables: payloadTables, previous: { sql: ai.sql, error } });
+          pre = preflight(ai.sql, tables);
+          if (pre.blocked) throw new Error(pre.blocked);
+          result = await run(ai.sql);
+        }
+        const check = await checkAnswer({ sql: ai.sql, result: result!, checks: ai.checks, tables, run });
+        const wrong = matches(result!, k.expect);
+        if (!wrong) right++;
+        if ((check.status === "checked") === !wrong) labelledOk++;
+        const label = check.status === "checked" ? "Checked ✓" : "Please verify ⚠";
+        console.log(`  ${wrong ? "✗" : "✓"} ${k.question} [${label}]${wrong ? `: ${wrong}\n      SQL: ${ai.sql.replace(/\s+/g, " ")}` : ""}`);
+        if (wrong && check.status === "checked") failures++; // a wrong answer marked "Checked" is the one thing that must never happen
+      } catch (e) {
+        console.log(`  ✗ ${k.question}: ${(e as Error).message}`);
+      }
+      await new Promise((r) => setTimeout(r, 4500)); // stay inside the free Gemini per-minute limit
+    }
+    console.log(`\n  AI got ${right}/${CASES.length} right; the label was correct for ${labelledOk}/${CASES.length}.`);
+  }
+
+  console.log(failures ? `\n${failures} problem(s) found.` : "\nAll answer checks passed.");
+  process.exit(failures ? 1 : 0);
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

@@ -1,0 +1,13 @@
+customer_id,customer_name,city,segment
+C001,Asha Traders,Pune,Retail
+C002,Bharat Steel,Mumbai,Wholesale
+C003,City Mart,Nashik,Corporate
+C004,Delta Foods,Nagpur,Retail
+C005,Evergreen Agro,Pune,Wholesale
+C006,Fresh Basket,Mumbai,Corporate
+C007,Galaxy Tech,Nashik,Retail
+C008,Hira Textiles,Nagpur,Wholesale
+C009,Indus Pharma,Pune,Corporate
+C010,Jai Motors,Mumbai,Retail
+C011,Kiran Stores,Nashik,Wholesale
+C012,Lotus Hotels,Nagpur,Corporate

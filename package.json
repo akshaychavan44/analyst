@@ -5,10 +5,11 @@
   "scripts": {
     "predev": "node scripts/copy-duckdb.mjs",
     "dev": "next dev",
-    "prebuild": "node scripts/copy-duckdb.mjs",
+    "prebuild": "node scripts/copy-duckdb.mjs && tsx scripts/test-answers.ts",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test:answers": "tsx scripts/test-answers.ts"
   },
   "dependencies": {
     "@ai-sdk/google": "^4.0.139",
@@ -40,6 +41,7 @@
     "eslint": "^10",
     "eslint-config-next": "16.5.1",
     "tailwindcss": "4.3.3",
+    "tsx": "^4.23.16",
     "typescript": "^5"
   }
 }

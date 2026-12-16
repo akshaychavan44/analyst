@@ -34,6 +34,15 @@ plain-English questions · table, chart and SQL · download as Excel.
 - Tables (`datasets`, `reports`, `alerts`) are created automatically on first use through `POSTGRES_URL`, which the
   Supabase–Vercel integration already set. Row-level security is on and only the server reads them.
 
+## Answer checks
+
+Every answer to a question is checked by code (no extra AI call):
+
+1. **Safety check** before the query runs: read-only, one query, only your own tables (not the database's settings), and a warning for inner joins that can leave rows out (`src/lib/data/answer-check.ts`, `sql-guard.ts`).
+2. **Number check** after it runs: the AI says which number matters; the app re-counts it straight from the raw table with its own simple query and compares, row by row for grouped answers.
+3. **Trust label**: "Checked ✓" when the re-count matches, "Please verify ⚠" with a short reason otherwise.
+4. **Test set**: `npm run test:answers` runs 20 questions with known answers and 9 wrong-on-purpose queries on the sample files in `tests/answers/`. Add `-- --live` to also ask the real AI (needs `GOOGLE_GENERATIVE_AI_API_KEY`). It also runs automatically before every build, so a Vercel deploy stops if a check breaks.
+
 ## Setup (all free)
 
 1. **Gemini key:** go to https://aistudio.google.com/apikey and create a key. Put it in `.env.local` for local runs
