@@ -347,14 +347,14 @@ export function Workspace({ email }: { email: string | null }) {
       <main className="flex-1 w-full max-w-3xl mx-auto px-4 pt-5 pb-44 sm:pb-36 space-y-5">
         {/* Data */}
         <section data-tour="data" className="rounded-2xl bg-white">
-          <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-zinc-100">
-            <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-3 px-4 py-3 border-b border-zinc-100">
+            <div className="flex items-center gap-2 whitespace-nowrap">
               <Database className="size-4 text-indigo-600" />
               <h2 className="font-semibold text-sm">Your data</h2>
               {ready && <span className="text-xs text-zinc-500">· {tables.length} table{tables.length > 1 ? "s" : ""}</span>}
             </div>
             {ready && (
-              <div className="flex gap-1.5">
+              <div className={`grid w-full sm:w-auto sm:flex gap-1.5 [&>button]:justify-center [&>button]:whitespace-nowrap [&>button]:py-2 sm:[&>button]:py-1.5 ${tables.length > 1 ? "grid-cols-2 min-[420px]:grid-cols-4" : "grid-cols-3"}`}>
                 {tables.length > 1 && (
                   <button
                     onClick={() => setCombineOpen((o) => !o)}
@@ -444,9 +444,13 @@ export function Workspace({ email }: { email: string | null }) {
             )}
 
             {recordsOpen && (
-              <div className="rounded-lg border border-zinc-200 p-2.5 space-y-2">
+              <div className="rounded-xl border border-zinc-200 p-3 space-y-2">
                 <p className="text-xs text-zinc-500">Add a records list as a table, to ask about it or combine it with your files:</p>
-                {!recordLists && <LoaderCircle className="size-4 animate-spin text-zinc-400" />}
+                {!recordLists && (
+                  <p className="flex items-center gap-2 text-xs text-zinc-500">
+                    <LoaderCircle className="size-4 animate-spin" /> Loading your lists…
+                  </p>
+                )}
                 {recordLists && recordLists.length === 0 && (
                   <p className="text-xs text-zinc-600">
                     No lists yet. Create one on the <a href="/records" className="text-indigo-700 underline">Records page</a>.
@@ -487,8 +491,8 @@ export function Workspace({ email }: { email: string | null }) {
                   const notes = cleaningNotes(t);
                   return (
                     <li key={t.name} className="py-2">
-                      <div className="flex items-center gap-3">
-                        <span className="grid place-items-center size-9 shrink-0 rounded-lg bg-emerald-50 text-emerald-600">
+                      <div className="flex items-center gap-2 sm:gap-3">
+                        <span className="grid place-items-center size-8 sm:size-9 shrink-0 rounded-lg bg-emerald-50 text-emerald-600">
                           {t.sheetUrl ? <Link2 className="size-4" /> : <FileSpreadsheet className="size-4" />}
                         </span>
                         <div className="min-w-0 flex-1">

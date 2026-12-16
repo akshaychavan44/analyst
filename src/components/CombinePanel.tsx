@@ -109,7 +109,7 @@ export function CombinePanel({
         </button>
       </div>
       <div className="p-4 space-y-4">
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-2">
           {(
             [
               ["lookup", Search, "Look up (VLOOKUP)", "Bring columns from another file by a matching ID"],

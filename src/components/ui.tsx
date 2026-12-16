@@ -52,10 +52,10 @@ export function Panel({
 export function Stat({ label, value, tone = "default", icon }: { label: string; value: ReactNode; tone?: "default" | "good" | "warn"; icon?: ReactNode }) {
   const color = tone === "good" ? "text-emerald-700" : tone === "warn" ? "text-amber-700" : "text-black";
   return (
-    <div className="rounded-3xl bg-white px-5 py-4 sm:px-6 sm:py-5 min-w-0">
+    <div className="rounded-3xl bg-white px-4 py-4 sm:px-6 sm:py-5 min-w-0">
       <div className="flex items-center justify-between gap-2 text-[13px] text-zinc-500">
         <span className="truncate">{label}</span>
-        {icon && <span className="text-zinc-400">{icon}</span>}
+        {icon && <span className="hidden min-[400px]:inline text-zinc-400">{icon}</span>}
       </div>
       <div className={`mt-1 text-3xl font-medium tracking-[-0.02em] ${color}`}>{value}</div>
     </div>
