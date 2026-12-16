@@ -346,7 +346,7 @@ export function Workspace({ email }: { email: string | null }) {
 
       <main className="flex-1 w-full max-w-3xl mx-auto px-4 pt-5 pb-44 sm:pb-36 space-y-5">
         {/* Data */}
-        <section className="rounded-2xl bg-white">
+        <section data-tour="data" className="rounded-2xl bg-white">
           <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-zinc-100">
             <div className="flex items-center gap-2">
               <Database className="size-4 text-indigo-600" />
@@ -509,6 +509,7 @@ export function Workspace({ email }: { email: string | null }) {
                         <button
                           onClick={() => toggleCheck(t)}
                           title="Data check"
+                          data-tour="check"
                           className={`grid place-items-center size-8 rounded-lg hover:bg-zinc-100 ${checkOpen === t.name ? "text-indigo-600" : t.quality?.issues.length ? "text-amber-600" : "text-zinc-500"}`}
                         >
                           <ShieldCheck className="size-4" />
@@ -639,8 +640,9 @@ export function Workspace({ email }: { email: string | null }) {
       </main>
 
       {/* Question box, always at the bottom */}
-      <div className="fixed inset-x-0 bottom-14 sm:bottom-0 z-30 bg-gradient-to-t from-zinc-50 via-zinc-50/95 to-transparent pt-6 pb-3 sm:pb-5 px-4">
+      <div className="fixed inset-x-0 bottom-14 sm:bottom-0 z-30 bg-gradient-to-t from-canvas via-canvas/95 to-transparent pt-6 pb-3 sm:pb-5 px-4">
         <form
+          data-tour="ask"
           className="max-w-3xl mx-auto flex items-end gap-2 rounded-2xl bg-white shadow-lg shadow-zinc-200/60 p-2 focus-within:border-indigo-300 focus-within:ring-4 focus-within:ring-indigo-500/10"
           onSubmit={(e) => {
             e.preventDefault();

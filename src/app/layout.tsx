@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist_Mono, Schibsted_Grotesk } from "next/font/google";
 import "./globals.css";
+import { Tour } from "@/components/Tour";
 
 // Free grotesk that closely matches the landing page's look.
 const brand = Schibsted_Grotesk({ variable: "--font-brand", subsets: ["latin"], weight: ["400", "500", "600", "700", "800"] });
@@ -14,7 +15,10 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${brand.variable} ${geistMono.variable} h-full antialiased`}>
-      <body className="min-h-full flex flex-col bg-canvas text-zinc-900">{children}</body>
+      <body className="min-h-full flex flex-col bg-canvas text-zinc-900">
+        {children}
+        <Tour />
+      </body>
     </html>
   );
 }

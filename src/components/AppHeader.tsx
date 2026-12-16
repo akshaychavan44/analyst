@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { ChartColumn, Contact, LayoutDashboard, LogOut, MessageSquareText, Settings, Users } from "lucide-react";
+import { ChartColumn, Contact, LayoutDashboard, LogOut, MessageSquareText, Settings, Sparkles, Users } from "lucide-react";
 import { clearDevice } from "@/lib/data/session";
 import { IdleGuard } from "./IdleGuard";
+import { startTour } from "./Tour";
 
 type Page = "workspace" | "dashboard" | "team" | "records" | "settings";
 
@@ -107,6 +108,7 @@ export function AppHeader({ email, active }: { email: string | null; active: Pag
             {NAV.filter((n) => n.page !== "settings").map(({ href, label, page, Icon }) => (
               <Link
                 key={href}
+                data-tour={`nav-${page}`}
                 href={href}
                 className={`flex items-center gap-1.5 rounded-full px-4 py-2 text-[15px] font-medium transition ${
                   active === page ? "bg-black text-white" : "text-zinc-700 hover:text-black hover:bg-white"
@@ -116,7 +118,18 @@ export function AppHeader({ email, active }: { email: string | null; active: Pag
               </Link>
             ))}
           </nav>
-          <ProfileMenu email={email} />
+          <div className="flex items-center gap-2">
+            <button
+              onClick={startTour}
+              aria-label="Show the 5-step guide"
+              title="Show the 5-step guide"
+              data-tour="help"
+              className="grid place-items-center size-10 rounded-full bg-white text-black hover:bg-indigo-50 hover:text-indigo-600 transition-colors"
+            >
+              <Sparkles className="size-4.5" />
+            </button>
+            <ProfileMenu email={email} />
+          </div>
         </div>
       </header>
 
@@ -126,6 +139,7 @@ export function AppHeader({ email, active }: { email: string | null; active: Pag
           {NAV.map(({ href, label, page, Icon }) => (
             <Link
               key={href}
+                data-tour={`nav-${page}`}
               href={href}
               className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${
                 active === page ? "text-white" : "text-white/50"
