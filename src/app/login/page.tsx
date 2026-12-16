@@ -4,7 +4,7 @@ import Link from "next/link";
 
 import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { ChartColumn } from "lucide-react";
+import { BrandLogo } from "@/components/BrandMark";
 import { createClient } from "@/lib/supabase/client";
 
 type Mode = "signin" | "signup" | "link" | "reset";
@@ -107,10 +107,7 @@ function LoginCard() {
     <main className="relative flex-1 flex flex-col items-center justify-center gap-10 px-4 py-16 sm:p-8 bg-canvas min-h-dvh">
       <Corners />
       <Link href="/" className="absolute top-5 left-5 sm:top-8 sm:left-10 flex items-center gap-2.5 font-semibold tracking-[-0.02em] text-black">
-        <span className="grid place-items-center size-8 rounded-[9px] bg-gradient-to-br from-indigo-500 to-blue-600 text-white">
-          <ChartColumn className="size-4.5" strokeWidth={2.5} />
-        </span>
-        <span className="text-[22px]">AskSheet</span>
+        <BrandLogo />
       </Link>
       <h1 className="display text-center text-[44px] sm:text-[72px] !leading-[0.95]">
         {mode === "signup" ? "Start" : "Welcome"}

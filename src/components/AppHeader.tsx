@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { ChartColumn, Contact, LayoutDashboard, LogOut, MessageSquareText, Settings, Sparkles, Users } from "lucide-react";
+import { CircleHelp, Contact, User, LayoutDashboard, LogOut, MessageSquareText, Settings, Users } from "lucide-react";
+import { BrandLogo } from "./BrandMark";
 import { clearDevice } from "@/lib/data/session";
 import { IdleGuard } from "./IdleGuard";
 import { startTour } from "./Tour";
@@ -19,11 +20,8 @@ const NAV: { href: string; label: string; page: Page; Icon: typeof Settings }[] 
 
 export function Logo() {
   return (
-    <Link href="/workspace" className="flex items-center gap-2.5 font-semibold tracking-[-0.02em] text-black">
-      <span className="grid place-items-center size-8 rounded-[9px] bg-gradient-to-br from-indigo-500 to-blue-600 text-white">
-        <ChartColumn className="size-4.5" strokeWidth={2.5} />
-      </span>
-      <span className="text-[22px]">AskSheet</span>
+    <Link href="/workspace" aria-label="AskSheet home" className="flex items-center">
+      <BrandLogo />
     </Link>
   );
 }
@@ -33,7 +31,8 @@ function ProfileMenu({ email }: { email: string | null }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
-  const initial = (email?.trim()[0] ?? "?").toUpperCase();
+  const first = email?.trim()[0];
+  const initial = first ? first.toUpperCase() : <User className="size-4" />;
 
   useEffect(() => {
     if (!open) return;
@@ -102,9 +101,9 @@ export function AppHeader({ email, active }: { email: string | null; active: Pag
     <>
       <IdleGuard />
       <header className="sticky top-0 z-40 bg-canvas/90 backdrop-blur supports-[backdrop-filter]:bg-canvas/75">
-        <div className="mx-auto max-w-6xl h-16 px-4 flex items-center justify-between gap-4">
+        <div className="h-16 px-4 sm:px-6 grid grid-cols-[1fr_auto_1fr] items-center gap-4">
           <Logo />
-          <nav className="hidden sm:flex items-center gap-1">
+          <nav className="hidden sm:flex items-center gap-1 justify-self-center">
             {NAV.filter((n) => n.page !== "settings").map(({ href, label, page, Icon }) => (
               <Link
                 key={href}
@@ -118,7 +117,7 @@ export function AppHeader({ email, active }: { email: string | null; active: Pag
               </Link>
             ))}
           </nav>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 justify-self-end col-start-3">
             <button
               onClick={startTour}
               aria-label="Show the 5-step guide"
@@ -126,7 +125,7 @@ export function AppHeader({ email, active }: { email: string | null; active: Pag
               data-tour="help"
               className="grid place-items-center size-10 rounded-full bg-white text-black hover:bg-indigo-50 hover:text-indigo-600 transition-colors"
             >
-              <Sparkles className="size-4.5" />
+              <CircleHelp className="size-5" />
             </button>
             <ProfileMenu email={email} />
           </div>

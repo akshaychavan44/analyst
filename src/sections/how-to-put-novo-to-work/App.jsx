@@ -1,6 +1,7 @@
 "use client";
 import React, {useEffect, useRef, useState} from 'react';
 import {icons} from '../brand-icons.js';
+import {BrandMark} from '../../components/BrandMark.jsx';
 
 // Each tab shows a small, animated mock of the AskSheet app.
 const tabs=[
@@ -13,7 +14,7 @@ const tabs=[
 const rupees=n=>'₹'+n.toLocaleString('en-IN');
 const rows=[['01 Nov','North','Asha','Laptops',12,276000],['01 Nov','West','Rahul','Monitors',8,62400],['02 Nov','South','Meera','Printers',15,67500],['02 Nov','East','Vikram','Routers',22,26400],['03 Nov','West','Neha','Laptops',6,138000]];
 
-function Window({children,active}){return <div className="mock-window"><div className="mock-bar"><span className="mock-brand"><img src={icons.ChartColumn.tile} alt=""/>AskSheet</span><span className="mock-tabs">{['Ask','Dashboard','Records','Team'].map(t=><span key={t} className={t===active?'on':''}>{t}</span>)}</span><span className="mock-dot"/></div><div className="mock-body">{children}</div></div>}
+function Window({children,active}){return <div className="mock-window"><div className="mock-bar"><span className="mock-brand"><BrandMark size={32}/>AskSheet</span><span className="mock-tabs">{['Ask','Dashboard','Records','Team'].map(t=><span key={t} className={t===active?'on':''}>{t}</span>)}</span><span className="mock-dot"/></div><div className="mock-body">{children}</div></div>}
 function Check(){return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.2 4.2L19 7" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"/></svg>}
 function Table({data=rows,highlight}){return <table className="mock-table"><thead><tr>{['Date','Region','Sales rep','Product','Units','Revenue'].map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{data.map((r,i)=><tr key={i} style={{animationDelay:(0.25+i*0.08)+'s'}}>{r.map((c,j)=><td key={j} className={highlight&&j===1?'fixed':''}>{j===5?rupees(c):c}</td>)}</tr>)}</tbody></table>}
 

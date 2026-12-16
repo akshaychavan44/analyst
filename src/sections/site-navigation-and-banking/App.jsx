@@ -2,9 +2,9 @@
 import React, {useState,useRef,useEffect} from 'react';
 import menus from './menu.json';
 import './style.css';
-import {icons} from '../brand-icons.js';
+import {BrandMark} from '../../components/BrandMark.jsx';
 const source=(href)=>href||undefined;
-function Logo(){return <span className="brand-logo"><img src={icons.ChartColumn.tile} alt=""/><span>AskSheet</span></span>}
+function Logo(){return <span className="brand-logo"><BrandMark size={30}/><span>Ask<span style={{color:'#3d44e3'}}>Sheet</span></span></span>}
 function Arrow({down=false}){return <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d={down?'m17.059 9.998-5.061 5.06-5.06-5.06 1.06-1.06 4 4 4-4z':'m15.059 11.998-5.06 5.06-1.062-1.06 4-4-4-4 1.061-1.06z'}/></svg>}
 function Action({children,href,primary}){return <a className={'action '+(primary?'primary':'secondary')} href={href}><span className="label-window"><span className="label-track"><span>{children}</span><span aria-hidden="true">{children}</span></span></span></a>}
 export default function App(){const [open,setOpen]=useState(null),[mobile,setMobile]=useState(false);const timer=useRef();const nav=useRef();
