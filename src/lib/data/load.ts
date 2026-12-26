@@ -27,10 +27,44 @@ function excelCellValue(v: unknown): Cell {
   return String(v);
 }
 
+/**
+ * Excel files made by some tools (Python/openpyxl, Google Sheets exports, AI-made sheets) store
+ * tables and charts in a way the Excel reader trips over ("Cannot read properties of undefined").
+ * We only need the cell values, so this takes the tables, charts and pictures out and leaves the data.
+ */
+async function withoutTablesAndDrawings(buf: ArrayBuffer): Promise<ArrayBuffer> {
+  const JSZip = (await import("jszip")).default;
+  const zip = await JSZip.loadAsync(buf);
+  for (const path of Object.keys(zip.files)) {
+    if (/^xl\/(tables|drawings|charts)\//i.test(path)) {
+      zip.remove(path);
+    } else if (/^xl\/worksheets\/[^/]+\.xml$/i.test(path)) {
+      const xml = await zip.file(path)!.async("string");
+      zip.file(
+        path,
+        xml
+          .replace(/<tableParts\b[\s\S]*?<\/tableParts>|<tableParts\b[^>]*\/>/g, "")
+          .replace(/<(drawing|legacyDrawing|legacyDrawingHF|picture)\b[^>]*\/>/g, ""),
+      );
+    } else if (/^xl\/worksheets\/_rels\/[^/]+\.rels$/i.test(path)) {
+      const xml = await zip.file(path)!.async("string");
+      zip.file(path, xml.replace(/<Relationship\b[^>]*Type="[^"]*\/(table|drawing|vmlDrawing|image)"[^>]*\/>/g, ""));
+    }
+  }
+  return zip.generateAsync({ type: "arraybuffer" });
+}
+
 async function readExcel(file: File): Promise<{ sheet: string; grid: Grid }[]> {
   const ExcelJS = (await import("exceljs")).default;
-  const wb = new ExcelJS.Workbook();
-  await wb.xlsx.load(await file.arrayBuffer());
+  let wb = new ExcelJS.Workbook();
+  const buf = await file.arrayBuffer();
+  try {
+    await wb.xlsx.load(buf);
+  } catch {
+    // Retry with only the cell data (see withoutTablesAndDrawings).
+    wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(await withoutTablesAndDrawings(buf));
+  }
   const sheets: { sheet: string; grid: Grid }[] = [];
   wb.eachSheet((ws) => {
     const grid: Grid = [];
