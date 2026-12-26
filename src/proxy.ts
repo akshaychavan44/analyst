@@ -1,8 +1,11 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { authBypass, supabaseConfigured, supabaseKey, supabaseUrl } from "@/lib/supabase/config";
+import { ACCESS_COOKIE, ACCESS_COOKIE_SECONDS, accessCookieValid, accessCookieValue, accessStatus } from "@/lib/server/access";
 
 const PROTECTED = ["/workspace", "/dashboard", "/team", "/records", "/settings"];
+// API calls that work without an approved account (health check, the daily job, the approve/reject links).
+const OPEN_API = ["/api/health", "/api/cron", "/api/access/decide"];
 
 export async function proxy(request: NextRequest) {
   const isProtected = PROTECTED.some((p) => request.nextUrl.pathname.startsWith(p));
@@ -40,6 +43,33 @@ export async function proxy(request: NextRequest) {
     const url = new URL("/login", request.url);
     url.searchParams.set("next", request.nextUrl.pathname);
     return NextResponse.redirect(url);
+  }
+
+  // New accounts are on hold until the admin approves them.
+  const path = request.nextUrl.pathname;
+  const isApi = path.startsWith("/api/") && !OPEN_API.some((p) => path.startsWith(p));
+  if (signedIn && (isProtected || isApi)) {
+    const userId = String(data!.claims.sub);
+    if (!accessCookieValid(userId, request.cookies.get(ACCESS_COOKIE)?.value)) {
+      let status: string;
+      try {
+        status = await accessStatus({ id: userId, email: (data!.claims.email as string | undefined) ?? null }, request.nextUrl.origin);
+      } catch (e) {
+        console.error("access check", e);
+        status = "error";
+      }
+      if (status !== "approved") {
+        if (isApi) return NextResponse.json({ error: "Your account is waiting for approval." }, { status: 403 });
+        return NextResponse.redirect(new URL(`/pending?s=${status}`, request.url));
+      }
+      response.cookies.set(ACCESS_COOKIE, accessCookieValue(userId), {
+        httpOnly: true,
+        sameSite: "lax",
+        secure: request.nextUrl.protocol === "https:",
+        path: "/",
+        maxAge: ACCESS_COOKIE_SECONDS,
+      });
+    }
   }
   return response;
 }

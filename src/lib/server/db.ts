@@ -139,6 +139,16 @@ create table if not exists public.records (
 );
 create index if not exists records_list_idx on public.records (list_id);
 
+-- Who may use the app: every new account waits here until the admin approves it.
+create table if not exists public.app_users (
+  user_id uuid primary key,
+  email text,
+  status text not null default 'pending' check (status in ('pending','approved','rejected')),
+  created_at timestamptz not null default now(),
+  decided_at timestamptz
+);
+alter table public.app_users enable row level security;
+
 -- Only the server (which checks who is signed in) may read or write these tables.
 alter table public.datasets enable row level security;
 alter table public.reports enable row level security;

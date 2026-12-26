@@ -7,6 +7,7 @@ import { IDLE_MINUTES } from "./IdleGuard";
 import { createClient } from "@/lib/supabase/client";
 import { AppHeader } from "./AppHeader";
 import { PageHeader, Panel } from "./ui";
+import { AccessPanel } from "./AccessPanel";
 
 function Card({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }) {
   return (
@@ -81,6 +82,7 @@ export function Settings({ email }: { email: string | null }) {
         </aside>
 
         <div className="space-y-6 min-w-0">
+        <AccessPanel />
 
         <Card icon={<KeyRound className="size-4" />} title="Change password">
           <form onSubmit={changePassword} className="space-y-2.5">
