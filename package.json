@@ -9,7 +9,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test:answers": "tsx scripts/test-answers.ts"
+    "test:answers": "tsx scripts/test-answers.ts",
+    "test:chart3d": "tsx scripts/test-chart3d.ts"
   },
   "dependencies": {
     "@ai-sdk/google": "^4.0.139",
@@ -30,6 +31,7 @@
     "react-dom": "19.3.1",
     "recharts": "^3.11.3",
     "server-only": "^0.0.1",
+    "three": "^0.188.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -38,6 +40,7 @@
     "@types/nodemailer": "^8.0.2",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/three": "^0.188.0",
     "eslint": "^10",
     "eslint-config-next": "16.5.1",
     "tailwindcss": "4.3.3",

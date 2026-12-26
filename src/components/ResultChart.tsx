@@ -15,9 +15,12 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { Box, ChartColumn } from "lucide-react";
+import { useCallback, useMemo, useState } from "react";
+import { COLORS } from "@/lib/charts/colors";
+import { buildModel3D, measures3D } from "@/lib/charts/model3d";
 import type { ChartSpec, QueryResult } from "@/lib/data/types";
-
-const COLORS = ["#4f46e5", "#16a34a", "#ea580c", "#9333ea", "#0891b2", "#dc2626", "#ca8a04", "#4b5563"];
+import { Chart3D } from "./Chart3D";
 
 /** Keeps the AI's chart choice only if it fits the actual result; otherwise guesses a sensible one. */
 export function resolveChart(spec: ChartSpec | null, result: QueryResult): ChartSpec {
@@ -40,7 +43,62 @@ export function resolveChart(spec: ChartSpec | null, result: QueryResult): Chart
   return { type: "none", x: null, y: [] };
 }
 
+/** The chart for an answer or report, with a 2D / 3D switch. 2D is the default because it reads most exactly. */
 export function ResultChart({ spec, result }: { spec: ChartSpec; result: QueryResult }) {
+  const [mode, setMode] = useState<"2d" | "3d">("2d");
+  const [failed, setFailed] = useState(false);
+  const [measure, setMeasure] = useState<string | undefined>();
+  const model = useMemo(() => buildModel3D(spec, result, measure), [spec, result, measure]);
+  const measures = useMemo(() => measures3D(spec, result), [spec, result]);
+  const onError = useCallback(() => {
+    setFailed(true);
+    setMode("2d");
+  }, []);
+  if (spec.type === "none" || !spec.x) return null;
+
+  const show3d = mode === "3d" && model !== null;
+  const tab = (on: boolean) =>
+    `inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium disabled:opacity-40 ${
+      on ? "bg-black text-white" : "text-zinc-600 enabled:hover:text-black"
+    }`;
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {show3d && measures.length > 1 && (
+          <select
+            aria-label="Number to show"
+            value={measure ?? measures[0]}
+            onChange={(e) => setMeasure(e.target.value)}
+            className="mr-auto min-w-0 max-w-full rounded-lg border border-zinc-200 bg-white px-2 py-1.5 text-xs"
+          >
+            {measures.map((m) => (
+              <option key={m}>{m}</option>
+            ))}
+          </select>
+        )}
+        <div className="inline-flex rounded-full bg-zinc-100 p-1" role="group" aria-label="Chart style">
+          <button aria-pressed={!show3d} onClick={() => setMode("2d")} className={tab(!show3d)}>
+            <ChartColumn className="size-3.5" /> 2D
+          </button>
+          <button
+            aria-pressed={show3d}
+            disabled={!model || failed}
+            title={failed ? "3D isn't available in this browser" : model ? "Turn this chart in 3D" : "Too many bars to read in 3D"}
+            onClick={() => setMode("3d")}
+            className={tab(show3d)}
+          >
+            <Box className="size-3.5" /> 3D
+          </button>
+        </div>
+      </div>
+      {failed && <p className="text-xs text-amber-700">3D couldn&apos;t open in this browser, so here is the 2D chart.</p>}
+      {show3d ? <Chart3D model={model} onError={onError} /> : <FlatChart spec={spec} result={result} />}
+    </div>
+  );
+}
+
+function FlatChart({ spec, result }: { spec: ChartSpec; result: QueryResult }) {
   if (spec.type === "none" || !spec.x) return null;
   const data = result.rows;
   const x = spec.x;
