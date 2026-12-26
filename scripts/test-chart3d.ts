@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { buildModel3D, measures3D, niceTicks } from "../src/lib/charts/model3d";
+import { buildModel3D, measures3D, niceTicks, share } from "../src/lib/charts/model3d";
 import type { Cell, ChartSpec, QueryResult } from "../src/lib/data/types";
 
 /** Checks that the 3D chart puts every number on the right bar. Run: npm run test:chart3d */
@@ -29,8 +29,14 @@ assert.deepEqual([w.zName, w.zLabels, w.bars.length], [null, ["sales", "cost"], 
 // Repeated labels with nothing to split them by: rows stay separate, nothing is merged or lost.
 assert.equal(buildModel3D(bar("a", "n"), table({ a: "x", n: 1 }, { a: "x", n: 2 }))!.bars.length, 2);
 
-// Pie: share of the total. Too many bars: no 3D.
-assert.equal(buildModel3D({ type: "pie", x: "a", y: ["n"] }, table({ a: "x", n: 1 }, { a: "y", n: 3 }))!.total, 4);
+// Pie: a ring of shares of the total. A zero gets no slice but stays in the list. A negative can't be a share: bars.
+const pie = (...n: number[]) => buildModel3D({ type: "pie", x: "a", y: ["n"] }, table(...n.map((v, i) => ({ a: `p${i}`, n: v }))))!;
+const ring = pie(1, 0, 3);
+assert.deepEqual([ring.total, ring.zLabels, ring.bars.map((b) => b.z)], [4, ["p0", "p1", "p2"], [0, 2]]);
+assert.equal(share(ring.bars[1].value, 4), "75.0%");
+assert.deepEqual([pie(1, -2).total, pie(1, -2).xLabels], [null, ["p0", "p1"]]);
+
+// Too many bars: no 3D.
 assert.equal(buildModel3D(bar("a", "n"), table(...Array.from({ length: 41 }, (_, i) => ({ a: `r${i}`, n: i })))), null);
 
 // The scale always covers the data and includes zero.

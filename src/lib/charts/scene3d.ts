@@ -1,7 +1,9 @@
 import {
   BufferGeometry,
+  CircleGeometry,
   Color,
   DirectionalLight,
+  ExtrudeGeometry,
   Float32BufferAttribute,
   Group,
   LineBasicMaterial,
@@ -17,6 +19,7 @@ import {
   Raycaster,
   Scene,
   ShadowMaterial,
+  Shape,
   Spherical,
   Vector2,
   Vector3,
@@ -25,7 +28,8 @@ import {
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import { niceTicks, type Bar3D, type Model3D } from "./model3d";
+import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { niceTicks, share, type Bar3D, type Model3D } from "./model3d";
 
 /**
  * Draws a Model3D into a host element. This file (and Three.js) is only downloaded when someone
@@ -52,6 +56,10 @@ const VIEWS: Record<View3D, [polar: number, azimuth: number]> = {
   front: [1.5, 0],
   top: [0.02, 0],
 };
+/** Seen from fairly high up, so tilt changes the look of the slices as little as possible. */
+const RING_VIEW: [polar: number, azimuth: number] = [0.72, 0];
+const RADIUS = 2.6;
+const HOLE = 1.4;
 const GRID = "#dddcd6";
 const ZERO_LINE = "#a5a49e";
 const FLOOR = "#f7f7f4";
@@ -64,6 +72,30 @@ const formatShort = (v: number) => (v !== 0 && Math.abs(v) < 1 ? String(Number(v
 const formatTick = (v: number) => (v !== 0 && Math.abs(v) < 1 ? String(Number(v.toPrecision(3))) : compactExact.format(v));
 
 type Look = "normal" | "active" | "soft" | "ghost";
+
+/** One slice of a ring, lying flat, between two angles (anticlockwise, in radians). */
+function sliceGeometry(from: number, to: number, thickness: number): BufferGeometry {
+  const angle = to - from;
+  const whole = angle > Math.PI * 2 - 0.001;
+  const gap = whole ? 0 : Math.min(0.03, angle * HOLE * 0.15);
+  const bevel = Math.min(0.045, angle * HOLE * 0.15);
+  const shape = new Shape();
+  shape.absarc(0, 0, RADIUS, from + gap / RADIUS, to - gap / RADIUS, false);
+  shape.absarc(0, 0, HOLE, to - gap / HOLE, from + gap / HOLE, true);
+  const solid = new ExtrudeGeometry(shape, {
+    depth: thickness - bevel * 2,
+    bevelThickness: bevel,
+    bevelSize: bevel,
+    bevelOffset: -bevel,
+    bevelSegments: 3,
+    curveSegments: Math.ceil(angle / 0.05) + 2,
+  });
+  solid.translate(0, 0, bevel);
+  solid.rotateX(-Math.PI / 2);
+  const smooth = toCreasedNormals(solid, 0.6);
+  solid.dispose();
+  return smooth;
+}
 
 interface AxisLabel {
   el: HTMLElement;
@@ -88,18 +120,21 @@ export function createScene3D(host: HTMLElement, model: Model3D, onLost: () => v
   // ---- Sizes -------------------------------------------------------------
   const nx = model.xLabels.length;
   const nz = model.zLabels.length;
-  const width = Math.min(Math.max(nx, 3.4), 13);
+  const total = model.total;
+  const round = total !== null;
+  const width = round ? RADIUS * 2 : Math.min(Math.max(nx, 3.4), 13);
   const cellX = width / nx;
-  const cellZ = nz === 1 ? Math.min(cellX, 1.2) : Math.min(1, 9 / nz);
+  const cellZ = round ? width / nz : nz === 1 ? Math.min(cellX, 1.2) : Math.min(1, 9 / nz);
   const depth = cellZ * nz;
   // Taller bars on a phone, where the frame is narrow and there is height to spare.
   const narrow = host.clientWidth < host.clientHeight * 1.2;
-  const height = Math.min(Math.max(Math.max(width, depth) * (narrow ? 0.75 : 0.5), 2.6), narrow ? 7 : 5);
+  const height = round ? 0.8 : Math.min(Math.max(Math.max(width, depth) * (narrow ? 0.75 : 0.5), 2.6), narrow ? 7 : 5);
   const barW = Math.min(cellX * 0.66, 0.9);
   const barD = Math.min(cellZ * 0.66, 0.9);
-  const ticks = niceTicks(model.bars.map((b) => b.value));
-  const lo = ticks[0];
-  const hi = ticks[ticks.length - 1];
+  const scale = niceTicks(model.bars.map((b) => b.value));
+  const lo = scale[0];
+  const hi = scale[scale.length - 1];
+  const ticks = round ? [] : scale; // every slice is equally thick, so a ring has no height scale
   const yOf = (v: number) => ((v - lo) / (hi - lo)) * height;
   const xOf = (i: number) => (i + 0.5) * cellX - width / 2;
   const zOf = (i: number) => (i + 0.5) * cellZ - depth / 2; // the first row is at the back
@@ -134,7 +169,9 @@ export function createScene3D(host: HTMLElement, model: Model3D, onLost: () => v
   }
 
   const pad = 0.12;
-  const floorShape = new PlaneGeometry(width + pad * 2, depth + pad * 2).rotateX(-Math.PI / 2);
+  const floorShape = (round ? new CircleGeometry(RADIUS * 1.12, 96) : new PlaneGeometry(width + pad * 2, depth + pad * 2)).rotateX(
+    -Math.PI / 2,
+  );
   const floor = new Mesh(floorShape, new MeshBasicMaterial({ color: FLOOR, toneMapped: false }));
   floor.position.y = -0.012;
   const shade = new Mesh(floorShape, new ShadowMaterial({ opacity: 0.16 }));
@@ -174,7 +211,19 @@ export function createScene3D(host: HTMLElement, model: Model3D, onLost: () => v
       ghost: make(0.3, { transparent: true, opacity: 0.09, depthWrite: false }),
     });
   }
+  let turned = 0;
   const bars = model.bars.map((bar) => {
+    if (total !== null) {
+      // Clockwise from 12 o'clock.
+      const to = Math.PI / 2 - turned;
+      turned += (bar.value / total) * Math.PI * 2;
+      const from = Math.PI / 2 - turned;
+      const mesh = new Mesh(sliceGeometry(from, to, height), looks.get(bar.color)!.normal);
+      mesh.castShadow = mesh.receiveShadow = true;
+      scene.add(mesh);
+      const middle = (from + to) / 2;
+      return { bar, mesh, out: new Vector3(Math.cos(middle), 0, -Math.sin(middle)) };
+    }
     const h = Math.max(Math.abs(yOf(bar.value) - yOf(0)), 0.02);
     const geometry = new RoundedBoxGeometry(barW, h, barD, 3, Math.min(barW, barD, h * 2) * 0.09);
     geometry.translate(0, (bar.value < 0 ? -h : h) / 2, 0);
@@ -182,25 +231,38 @@ export function createScene3D(host: HTMLElement, model: Model3D, onLost: () => v
     mesh.position.set(xOf(bar.x), yOf(0), zOf(bar.z));
     mesh.castShadow = mesh.receiveShadow = true;
     scene.add(mesh);
-    return { bar, mesh };
+    return { bar, mesh, out: new Vector3() };
   });
+  /** The point the hover box and the number belong to: the top of a bar or the middle of a slice's face. */
+  const tipOf = (i: number, value = bars[i].bar.value) => {
+    const { bar, mesh, out } = bars[i];
+    if (!round) return new Vector3(xOf(bar.x), yOf(value), zOf(bar.z));
+    return out.clone().multiplyScalar((RADIUS + HOLE) / 2).add(mesh.position).setY(height);
+  };
   const indexAt = new Map(model.bars.map((b, i) => [`${b.x}:${b.z}`, i]));
 
   // ---- Text --------------------------------------------------------------
+  const clip = (text: string) => (text.length > 18 ? `${text.slice(0, 17)}…` : text);
   const makeLabel = (text: string, className: string): AxisLabel => {
     const el = document.createElement("span");
-    el.className = `absolute left-0 top-0 whitespace-nowrap ${className}`;
-    el.textContent = text.length > 18 ? `${text.slice(0, 17)}…` : text;
+    el.className = `absolute left-0 top-0 ${className.includes("whitespace-") ? "" : "whitespace-nowrap"} ${className}`;
+    el.textContent = text;
     overlay.append(el);
     return { el, w: el.offsetWidth, h: el.offsetHeight };
   };
   const axisText = "text-[11px] leading-4 text-zinc-600";
-  const xAxis = model.xLabels.map((t) => makeLabel(t, axisText));
-  const zAxis = nz > 1 ? model.zLabels.map((t) => makeLabel(t, axisText)) : [];
+  const xAxis = round ? [] : model.xLabels.map((t) => makeLabel(clip(t), axisText));
+  const zAxis = nz > 1 && !round ? model.zLabels.map((t) => makeLabel(clip(t), axisText)) : [];
   const yAxis = ticks.map((t) => makeLabel(formatTick(t), `${axisText} tabular-nums`));
   // With only a few bars, write the number on each one, so nobody has to judge height in perspective.
   const onBar =
-    bars.length <= 12 ? bars.map(({ bar }) => makeLabel(formatShort(bar.value), "text-xs font-semibold text-zinc-900")) : [];
+    bars.length <= 12 && !round ? bars.map(({ bar }) => makeLabel(formatShort(bar.value), "text-xs font-semibold text-zinc-900")) : [];
+
+  // A ring names every slice with its exact share, biggest first so the big ones win any tight spot.
+  const slices = total === null ? [] : bars
+    .map(({ bar }, i) => ({ i, l: makeLabel(`${clip(model.zLabels[bar.z])}\n${share(bar.value, total)}`, "whitespace-pre text-center text-xs font-semibold text-zinc-900") }))
+    .sort((a, b) => bars[b.i].bar.value - bars[a.i].bar.value);
+  const middle = total === null ? null : makeLabel(formatShort(total), "text-lg font-semibold text-zinc-900");
 
   const tip = document.createElement("div");
   tip.className =
@@ -253,7 +315,7 @@ export function createScene3D(host: HTMLElement, model: Model3D, onLost: () => v
   function fitDistance(polar: number, azimuth: number): number {
     const probe = camera.clone();
     probe.clearViewOffset();
-    const roomX = Math.max(1 - (2 * Math.min(56, size.w * 0.14)) / size.w, 0.3);
+    const roomX = Math.max(1 - (2 * (round ? Math.min(90, size.w * 0.2) : Math.min(56, size.w * 0.14))) / size.w, 0.3);
     const roomY = Math.max(1 - (2 * 40) / size.h, 0.3);
     let near = 1;
     let far = 200;
@@ -315,6 +377,20 @@ export function createScene3D(host: HTMLElement, model: Model3D, onLost: () => v
       camera.position.copy(at(mix(from.phi, to.phi), mix(from.theta, to.theta), mix(from.radius, to.radius)));
       if (t === 1) flight = null;
       else moving = true;
+    }
+    if (round) {
+      // The highlighted slice slides out of the ring.
+      bars.forEach(({ mesh, out }, i) => {
+        const goal = out.clone().multiplyScalar(i === selected ? 0.22 : 0);
+        if (mesh.position.distanceTo(goal) < 0.004 || calm) {
+          if (!mesh.position.equals(goal)) renderer.shadowMap.needsUpdate = true;
+          mesh.position.copy(goal);
+          return;
+        }
+        mesh.position.lerp(goal, 0.25);
+        renderer.shadowMap.needsUpdate = true;
+        moving = true;
+      });
     }
     if (controls.update()) moving = true;
     backWall.position.z = camera.position.z >= 0 ? -halfD : halfD;
@@ -398,6 +474,30 @@ export function createScene3D(host: HTMLElement, model: Model3D, onLost: () => v
       });
     } else onBar.forEach((l) => (l.el.style.visibility = "hidden"));
 
+    if (middle) {
+      const p = toScreen(0, height / 2, 0);
+      if (growStart === null && controls.getPolarAngle() < 0.95) put(middle, p.x, p.y);
+      else middle.el.style.visibility = "hidden";
+    }
+    // Side-on, names would land on the ring itself; the list below the chart still has every share.
+    const sideOn = Math.abs(Math.cos(controls.getPolarAngle())) < 0.35;
+    const hub = toScreen(0, height / 2, 0);
+    for (const { i, l } of slices) {
+      const { bar, mesh, out } = bars[i];
+      if (growStart !== null || sideOn || (focused !== null && bar.z !== focused)) {
+        l.el.style.visibility = "hidden";
+        continue;
+      }
+      const e = out.clone().multiplyScalar(RADIUS).add(mesh.position);
+      const p = toScreen(e.x, height / 2, e.z);
+      const len = Math.hypot(p.x - hub.x, p.y - hub.y) || 1;
+      const dx = (p.x - hub.x) / len;
+      const dy = (p.y - hub.y) / len;
+      // The ring's thickness shows below its near edge and above its far edge, so step past it.
+      const edge = Math.abs(toScreen(e.x, height, e.z).y - toScreen(e.x, 0, e.z).y) / 2;
+      put(l, p.x + dx * (14 + l.w / 2), p.y + dy * (10 + l.h / 2) + Math.sign(dy) * Math.abs(dy) * edge);
+    }
+
     putAxis(xAxis, showX, (i) => new Vector3(xOf(i), 0, nearZ * halfD), new Vector3(0, 0, nearZ * 0.2));
     putAxis(zAxis, showZ, (i) => new Vector3(nearX * halfW, 0, zOf(i)), new Vector3(nearX * 0.2, 0, 0));
 
@@ -412,8 +512,8 @@ export function createScene3D(host: HTMLElement, model: Model3D, onLost: () => v
     });
 
     if (selected !== null) {
-      const { bar } = bars[selected];
-      const p = toScreen(xOf(bar.x), yOf(Math.max(bar.value, 0)), zOf(bar.z));
+      const top = tipOf(selected, Math.max(bars[selected].bar.value, 0));
+      const p = toScreen(top.x, top.y, top.z);
       const w = tip.offsetWidth;
       const h = tip.offsetHeight;
       const x = Math.min(Math.max(p.x - w / 2, 4), Math.max(size.w - w - 4, 4));
@@ -438,8 +538,7 @@ export function createScene3D(host: HTMLElement, model: Model3D, onLost: () => v
   function describe(bar: Bar3D) {
     const strong = document.createElement("div");
     strong.className = "text-sm font-semibold text-zinc-900 tabular-nums";
-    const share = model.total ? ` (${((bar.value / model.total) * 100).toFixed(1)}%)` : "";
-    strong.textContent = full.format(bar.value) + share;
+    strong.textContent = full.format(bar.value) + (total === null ? "" : ` (${share(bar.value, total)})`);
     const place = document.createElement("div");
     place.className = "flex items-center gap-1.5 break-words";
     const key = document.createElement("span");
@@ -535,7 +634,8 @@ export function createScene3D(host: HTMLElement, model: Model3D, onLost: () => v
     else camera.position.copy(at(polar, azimuth, fit * zoomBefore));
     invalidate();
   };
-  let view = VIEWS.angle;
+  const viewFor = (name: View3D) => (round && name === "angle" ? RING_VIEW : VIEWS[name]);
+  let view = viewFor("angle");
   camera.position.copy(at(view[0], view[1], 20));
   resize();
   if (!calm) {
@@ -551,7 +651,7 @@ export function createScene3D(host: HTMLElement, model: Model3D, onLost: () => v
 
   return {
     setView(name) {
-      view = VIEWS[name];
+      view = viewFor(name);
       moved = false;
       flyTo(view[0], view[1], fitDistance(...view));
     },
@@ -572,6 +672,7 @@ export function createScene3D(host: HTMLElement, model: Model3D, onLost: () => v
     },
     step(dx, dz) {
       if (selected === null) return select(bars.findIndex(({ bar }) => focused === null || bar.z === focused));
+      if (round) return select((selected + (dx || dz) + bars.length) % bars.length); // round and round
       let { x, z } = bars[selected].bar;
       // Skip over gaps where there is no data.
       for (x += dx, z += dz; x >= 0 && x < nx && z >= 0 && z < nz; x += dx, z += dz) {

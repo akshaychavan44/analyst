@@ -20,7 +20,7 @@ export interface Model3D {
   /** The number the bar heights show, or null when each row is its own measure. */
   valueName: string | null;
   bars: Bar3D[];
-  /** Set for shares of a whole (pie charts), so the hover box can show the percentage. */
+  /** Set for shares of a whole (pie charts): drawn as a ring, one slice per `z`, with percentages. */
   total: number | null;
 }
 
@@ -61,6 +61,27 @@ export function measures3D(spec: ChartSpec, result: QueryResult): string[] {
   return spec.type !== "none" && spec.x && spec.y.length > 1 && findDepthColumn(spec, result) ? spec.y : [];
 }
 
+/** A pie as slices of a ring. Null when it isn't a real share of a whole (a negative, or all zero). */
+function buildRing(name: string, value: string, rows: QueryResult["rows"]): Model3D | null {
+  const values = rows.map((r) => (typeof r[value] === "number" ? r[value] : 0));
+  const total = values.reduce((sum, v) => sum + v, 0);
+  if (rows.length > COLORS.length || total <= 0 || values.some((v) => v < 0)) return null;
+  const zColors = rows.map((_, i) => COLORS[i]);
+  return {
+    xName: name,
+    xLabels: [""],
+    zName: null,
+    zLabels: rows.map((r) => label(r[name])),
+    zColors,
+    valueName: value,
+    bars: values.flatMap((v, z) => (v > 0 ? [{ x: 0, z, value: v, color: zColors[z] }] : [])),
+    total,
+  };
+}
+
+/** A slice's share, e.g. "26.3%". */
+export const share = (value: number, total: number) => `${((value / total) * 100).toFixed(1)}%`;
+
 /** Turns a chart into a grid of bars, or null when it can't be read well in 3D. */
 export function buildModel3D(spec: ChartSpec, result: QueryResult, measure?: string): Model3D | null {
   if (spec.type === "none" || !spec.x || !spec.y.length) return null;
@@ -90,6 +111,10 @@ export function buildModel3D(spec: ChartSpec, result: QueryResult, measure?: str
     model = { xName, xLabels, zName, zLabels, zColors, valueName: value, bars, total: null };
   } else {
     const pie = spec.type === "pie";
+    if (pie) {
+      const ring = buildRing(x, spec.y[0], rows);
+      if (ring) return ring;
+    }
     const bars = rows.flatMap((r, xi) =>
       spec.y.flatMap((name, z) => {
         const v = r[name];
@@ -97,7 +122,6 @@ export function buildModel3D(spec: ChartSpec, result: QueryResult, measure?: str
       }),
     );
     const zColors = !pie && spec.y.length <= COLORS.length ? spec.y.map((_, i) => COLORS[i]) : null;
-    const total = pie && bars.every((b) => b.value >= 0) ? bars.reduce((sum, b) => sum + b.value, 0) : null;
     model = {
       xName: x,
       xLabels: rows.map((r) => label(r[x])),
@@ -106,7 +130,7 @@ export function buildModel3D(spec: ChartSpec, result: QueryResult, measure?: str
       zColors,
       valueName: spec.y.length === 1 ? spec.y[0] : null,
       bars,
-      total: total || null,
+      total: null,
     };
   }
 

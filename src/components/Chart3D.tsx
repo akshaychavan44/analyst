@@ -2,7 +2,7 @@
 
 import { LoaderCircle, Maximize2, Minimize2, Minus, Plus } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import type { Model3D } from "@/lib/charts/model3d";
+import { share, type Model3D } from "@/lib/charts/model3d";
 import type { Scene3D, View3D } from "@/lib/charts/scene3d";
 
 const VIEWS: { id: View3D; label: string }[] = [
@@ -11,7 +11,7 @@ const VIEWS: { id: View3D; label: string }[] = [
   { id: "top", label: "Top" },
 ];
 
-/** Interactive 3D bars: drag to turn, zoom, and point at a bar to read its number. */
+/** Interactive 3D bars, or a ring for pie charts: drag to turn, zoom, and point at a bar to read its number. */
 export function Chart3D({ model, onError }: { model: Model3D; onError: () => void }) {
   const host = useRef<HTMLDivElement>(null);
   const scene = useRef<Scene3D | null>(null);
@@ -77,6 +77,12 @@ export function Chart3D({ model, onError }: { model: Model3D; onError: () => voi
     moves[e.key]();
   }
 
+  const total = model.total;
+  // A ring seen from the front is only its edge, so that view is for bars.
+  const views = total === null ? VIEWS : VIEWS.filter((v) => v.id !== "front");
+  /** Each slice's share, always in view below the ring, because tilt can make slices look bigger or smaller. */
+  const shareOf = (z: number) => total !== null && share(model.bars.find((b) => b.z === z)?.value ?? 0, total);
+  const piece = total === null ? "row" : "slice";
   const rows = model.zColors && model.zLabels.length > 1 ? model.zLabels : [];
   const round =
     "grid place-items-center size-9 rounded-full bg-white/90 text-zinc-700 ring-1 ring-black/5 shadow-sm hover:bg-zinc-100";
@@ -104,7 +110,7 @@ export function Chart3D({ model, onError }: { model: Model3D; onError: () => voi
           ref={host}
           tabIndex={0}
           role="group"
-          aria-label={`3D bar chart of ${model.valueName ?? model.zLabels.join(", ")} by ${across}. Use the arrow keys to read each bar, or the Table button for all numbers.`}
+          aria-label={`3D ${total === null ? "bar" : "ring"} chart of ${model.valueName ?? model.zLabels.join(", ")} by ${across}. Use the arrow keys to read each ${total === null ? "bar" : "slice"}, or the Table button for all numbers.`}
           onKeyDown={onKey}
           onBlur={() => scene.current?.clearSelection()}
           className="absolute inset-0 rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-400"
@@ -120,7 +126,7 @@ export function Chart3D({ model, onError }: { model: Model3D; onError: () => voi
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex gap-1" role="group" aria-label="Camera view">
-          {VIEWS.map((v) => (
+          {views.map((v) => (
             <button
               key={v.id}
               onClick={() => scene.current?.setView(v.id)}
@@ -149,7 +155,7 @@ export function Chart3D({ model, onError }: { model: Model3D; onError: () => voi
       </div>
 
       {rows.length > 0 && (
-        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Show one row at a time">
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label={`Show one ${piece} at a time`}>
           {rows.map((name, z) => (
             <button
               key={z}
@@ -166,13 +172,14 @@ export function Chart3D({ model, onError }: { model: Model3D; onError: () => voi
             >
               <span className="size-2.5 shrink-0 rounded-[3px]" style={{ background: model.zColors![z] }} />
               <span className="truncate">{name}</span>
+              {total !== null && <span className="font-semibold tabular-nums">{shareOf(z)}</span>}
             </button>
           ))}
         </div>
       )}
       <p className="text-xs text-zinc-500">
-        Drag to turn. Point at or tap a bar for its number.
-        {rows.length > 0 && " Press a name to see only that row."}
+        Drag to turn. Point at or tap a {total === null ? "bar" : "slice"} for its number.
+        {rows.length > 0 && ` Press a name to see only that ${piece}.`}
       </p>
     </div>
   );
