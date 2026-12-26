@@ -124,10 +124,12 @@ export function createScene3D(host: HTMLElement, model: Model3D, onLost: () => v
   scene.add(sun);
   /** The light turns with the viewer, so the side you look at is never in the dark. */
   let sunAngle = NaN;
-  function aimSun(azimuth: number) {
-    if (Math.abs(azimuth - sunAngle) < 0.005) return;
+  let sunBelow = false;
+  function aimSun(azimuth: number, below: boolean) {
+    if (Math.abs(azimuth - sunAngle) < 0.005 && below === sunBelow) return;
     sunAngle = azimuth;
-    sun.position.setFromSpherical(new Spherical(reach * 2.5, 0.65, azimuth - 0.95));
+    sunBelow = below;
+    sun.position.setFromSpherical(new Spherical(reach * 2.5, below ? Math.PI - 0.65 : 0.65, azimuth - 0.95));
     renderer.shadowMap.needsUpdate = true;
   }
 
@@ -217,7 +219,7 @@ export function createScene3D(host: HTMLElement, model: Model3D, onLost: () => v
   controls.dampingFactor = 0.09;
   controls.rotateSpeed = 0.8;
   controls.minPolarAngle = 0.02;
-  controls.maxPolarAngle = Math.PI / 2 - 0.03;
+  controls.maxPolarAngle = Math.PI - 0.02; // all the way round, underneath too
   controls.enableZoom = false;
 
   let size = { w: 1, h: 1 };
@@ -317,16 +319,16 @@ export function createScene3D(host: HTMLElement, model: Model3D, onLost: () => v
     if (controls.update()) moving = true;
     backWall.position.z = camera.position.z >= 0 ? -halfD : halfD;
     sideWall.position.x = camera.position.x >= 0 ? -halfW : halfW;
-    // From straight above the height lines mean nothing.
-    backWall.visible = sideWall.visible = !fromTop();
-    aimSun(controls.getAzimuthalAngle());
+    // From straight above or below the height lines mean nothing.
+    backWall.visible = sideWall.visible = !endOn();
+    aimSun(controls.getAzimuthalAngle(), controls.getPolarAngle() > Math.PI / 2);
     centre();
     renderer.render(scene, camera);
     placeText();
     if (moving) invalidate();
   }
 
-  const fromTop = () => controls.getPolarAngle() < 0.25;
+  const endOn = () => Math.sin(controls.getPolarAngle()) < 0.25;
 
   const toScreen = (x: number, y: number, z: number) => {
     const p = new Vector3(x, y, z).project(camera);
@@ -371,7 +373,7 @@ export function createScene3D(host: HTMLElement, model: Model3D, onLost: () => v
 
     const nearX = camera.position.x >= 0 ? 1 : -1;
     const nearZ = camera.position.z >= 0 ? 1 : -1;
-    const above = fromTop();
+    const above = endOn();
     // Looking straight along an axis its labels would pile up on the bars, so they step aside.
     const turn = Math.abs(Math.sin(controls.getAzimuthalAngle()));
     const showX = above || turn < 0.985;
