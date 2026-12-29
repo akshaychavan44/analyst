@@ -25,3 +25,18 @@ export function isModelUnavailable(err: unknown): boolean {
   const e = err as { statusCode?: number; message?: string };
   return e?.statusCode === 404 || /no longer available|not found|is not supported|unknown model/i.test(e?.message ?? "");
 }
+
+/** Runs one AI call, moving to the next model only when Google says a model isn't available. Throws the last error. */
+export async function withAvailableModel<T>(call: (model: LanguageModel) => Promise<T>): Promise<T> {
+  let lastError: unknown = null;
+  for (const name of modelCandidates()) {
+    try {
+      return await call(getModel(name));
+    } catch (err) {
+      lastError = err;
+      if (!isModelUnavailable(err)) break;
+      console.warn(`model ${name} unavailable, trying next`, (err as Error).message);
+    }
+  }
+  throw lastError;
+}

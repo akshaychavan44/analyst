@@ -7,6 +7,8 @@
 import path from "node:path";
 import { DuckDBInstance, type DuckDBConnection } from "@duckdb/node-api";
 import { checkAnswer, preflight, type TableShape } from "../src/lib/data/answer-check";
+import { buildExplainInput, EXPLAIN_MAX_ROWS } from "../src/lib/data/explain";
+import { buildExplainPrompt, explainRequestSchema } from "../src/lib/explain-core";
 import { stripSemicolon } from "../src/lib/data/sql-guard";
 import type { Cell, QueryResult } from "../src/lib/data/types";
 import { CASES, TRAPS, type Expect } from "../tests/answers/cases";
@@ -107,9 +109,30 @@ async function main() {
     else fail(`${t.name}: was labelled "Checked ✓"`);
   }
 
+  console.log(`\n3) "Explain this": what the AI is told about a result`);
+  const expectThat = (name: string, ok: boolean) => (ok ? console.log(`  ✓ ${name}`) : fail(name));
+  for (const k of CASES) {
+    const input = buildExplainInput(k.question, k.question, await run(k.sql));
+    const parsed = explainRequestSchema.safeParse(input);
+    if (!parsed.success) fail(`${k.question}: the server would refuse this result: ${parsed.error.message}`);
+  }
+  const long: QueryResult = {
+    columns: [{ name: "city", type: "VARCHAR" }, { name: "sales", type: "DOUBLE" }],
+    rows: Array.from({ length: 120 }, (_, i) => ({ city: `City ${i + 1}`, sales: i === 5 ? null : i + 1 })),
+  };
+  const input = buildExplainInput("Sales by city", "Sales by city", long);
+  expectThat("a long result sends only the first rows", input.rows.length === EXPLAIN_MAX_ROWS && input.rowCount === 120);
+  expectThat(
+    "facts cover every row, not just the ones sent",
+    input.facts[0] === "sales: total 7254, average 60.96, highest 120 (City 120), lowest 1 (City 1), 1 blank",
+  );
+  expectThat("the prompt says how many rows are shown", buildExplainPrompt(input).includes("first 50 of 120 rows"));
+  const tied = buildExplainInput("q", "t", { columns: long.columns, rows: [{ city: "West", sales: 5 }, { city: "East", sales: 5 }] });
+  expectThat("a tie names every winner", tied.facts[0].includes("highest 5 (West, East)"));
+
   if (live) {
     const { askAi } = await import("../src/lib/ask-core");
-    console.log(`\n3) Live: the real AI answers each question (${CASES.length})`);
+    console.log(`\n4) Live: the real AI answers each question (${CASES.length})`);
     const payloadTables = await Promise.all(
       tables.map(async (t) => ({
         name: t.name,

@@ -9,6 +9,7 @@ Everything runs on free plans with no credit card: Vercel Hobby, Supabase Free, 
 
 - **Your data stays in your browser.** Files are read and queried on your own computer with DuckDB.
   Only column names and a few sample rows per table (whole sheet if it is tiny, like a data dictionary) go to the AI so it can write the SQL.
+  Pressing **Explain this** on an answer also sends that result (first 50 rows plus totals) to the AI.
 - **Auto-clean** on every upload: trims text, blanks out `NA`/`-`, fixes numbers like `₹1,20,000` and `(500)`,
   turns `DD/MM/YYYY` into real dates, drops empty rows/columns and exact duplicate rows, and tidies column names.
 - **Ask → SQL → table + chart.** If the AI's SQL fails, it automatically gets one chance to fix it.
@@ -33,6 +34,12 @@ plain-English questions · table, chart and SQL · download as Excel.
   network access is switched off before a saved query runs.
 - Tables (`datasets`, `reports`, `alerts`) are created automatically on first use through `POSTGRES_URL`, which the
   Supabase–Vercel integration already set. Row-level security is on and only the server reads them.
+
+## Explain this
+
+Every answer with a result has an **Explain this** button. Gemini then writes a 2 to 4 sentence summary of the calculated
+numbers. It uses one AI request per tap and none unless it is pressed. Totals, averages, highest and lowest are worked out by
+the app over all rows (`src/lib/data/explain.ts`), so the AI only words the answer (`src/lib/explain-core.ts`).
 
 ## Answer checks
 

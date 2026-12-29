@@ -31,6 +31,7 @@ import { checkTable, dropTable, loadFile, loadGoogleSheet } from "@/lib/data/loa
 import { quoteIdent, runLimitedQuery, runQuery } from "@/lib/data/duckdb";
 import { forgetTable, loadAnswers, rememberTable, restoreTables, saveAnswers } from "@/lib/data/session";
 import { checkAnswer, explainDbError, preflight, type AnswerCheck } from "@/lib/data/answer-check";
+import { buildExplainInput } from "@/lib/data/explain";
 import type { NumberCheck } from "@/lib/ask-core";
 import type { ChartSpec, QueryResult, TableInfo } from "@/lib/data/types";
 import { AppHeader } from "./AppHeader";
@@ -58,6 +59,8 @@ interface Answer {
   /** How the app re-counts the key numbers (from the AI), and the result: "Checked" or "Please verify". */
   checks?: NumberCheck[];
   check?: AnswerCheck | null;
+  /** Plain-English summary of the result, written by the AI when "Explain this" is pressed. */
+  summary?: string;
 }
 
 const EXAMPLES = [
@@ -339,8 +342,20 @@ export function Workspace({ email }: { email: string | null }) {
   async function rerun(id: string, sql: string) {
     const run = await execSafely(sql, answers.find((a) => a.id === id)?.checks);
     setAnswers((prev) =>
-      prev.map((a) => (a.id === id ? { ...a, sql, ...run, chart: run.result ? resolveChart(a.chart, run.result) : a.chart } : a)),
+      prev.map((a) => (a.id === id ? { ...a, sql, ...run, summary: undefined, chart: run.result ? resolveChart(a.chart, run.result) : a.chart } : a)),
     );
+  }
+
+  /** "Explain this": sends the finished result (first rows + totals) to the AI for a short summary. One request per tap. */
+  async function explain(a: Answer) {
+    if (!a.result) return;
+    // After "Run edited SQL" the AI's title may no longer fit, but the result and question still do.
+    const { summary } = await api<{ summary: string }>("/api/explain", {
+      method: "POST",
+      body: JSON.stringify(buildExplainInput(a.question, a.title, a.result, a.check?.reasons)),
+    });
+    // Skip it if the SQL was run again meanwhile: the summary would describe the old numbers.
+    setAnswers((prev) => prev.map((x) => (x.id === a.id && x.result === a.result ? { ...x, summary } : x)));
   }
 
   const ready = tables.length > 0;
@@ -625,7 +640,8 @@ export function Workspace({ email }: { email: string | null }) {
         )}
         {!ready && !restoring && (
           <p className="text-xs text-center text-zinc-500 px-6">
-            Your files stay on this device. Only column names and a few sample rows are sent to the AI to write the query.
+            Your files stay on this device. Only column names and a few sample rows are sent to the AI to write the query. If you press “Explain this”,
+            that answer’s results are sent too.
           </p>
         )}
 
@@ -636,6 +652,7 @@ export function Workspace({ email }: { email: string | null }) {
             tables={tables}
             email={email}
             onRerun={(sql) => rerun(a.id, sql)}
+            onExplain={() => explain(a)}
             onKeep={async () => {
               const t = await tableFromQuery(a.sql, a.title, taken.current);
               await addMadeTable(t);
@@ -711,6 +728,7 @@ function AnswerCard({
   tables,
   email,
   onRerun,
+  onExplain,
   onKeep,
   onRemove,
 }: {
@@ -718,6 +736,7 @@ function AnswerCard({
   tables: TableInfo[];
   email: string | null;
   onRerun: (sql: string) => void;
+  onExplain: () => Promise<void>;
   onKeep: () => Promise<string>;
   onRemove: () => void;
 }) {
@@ -726,6 +745,8 @@ function AnswerCard({
   const [showTable, setShowTable] = useState(answer.chart.type === "none");
   const [saving, setSaving] = useState(false);
   const [kept, setKept] = useState<string | null>(null);
+  const [explaining, setExplaining] = useState(false);
+  const [explainFailed, setExplainFailed] = useState<string | null>(null);
   const btn =
     "inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50";
 
@@ -761,7 +782,42 @@ function AnswerCard({
           </>
         )}
 
+        {answer.result && answer.summary && (
+          <div className="rounded-xl bg-indigo-50 p-3.5" aria-live="polite">
+            <p className="flex items-center gap-1.5 text-xs font-medium text-indigo-700">
+              <Sparkles className="size-3.5" /> In simple words
+            </p>
+            <p className="mt-1 text-sm leading-relaxed text-zinc-800 whitespace-pre-line">{answer.summary}</p>
+          </div>
+        )}
+        {explainFailed && !answer.summary && (
+          <p role="alert" className="flex items-start gap-2 text-sm text-red-700 bg-red-50 rounded-lg p-3">
+            <TriangleAlert className="size-4 mt-0.5 shrink-0" /> {explainFailed}
+          </p>
+        )}
+
         <div className="flex flex-wrap gap-2">
+          {answer.result && answer.result.rows.length > 0 && !answer.summary && (
+            <button
+              onClick={async () => {
+                setExplaining(true);
+                setExplainFailed(null);
+                try {
+                  await onExplain();
+                } catch (e) {
+                  setExplainFailed(e instanceof Error ? e.message : String(e));
+                } finally {
+                  setExplaining(false);
+                }
+              }}
+              disabled={explaining}
+              title="Get a short summary of this result in simple words. Sends the result to Gemini and uses one free AI request."
+              className={btn}
+            >
+              {explaining ? <LoaderCircle className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" />}
+              {explaining ? "Explaining…" : "Explain this"}
+            </button>
+          )}
           {answer.result && !saving && (
             <button onClick={() => setSaving(true)} className="inline-flex items-center gap-1.5 rounded-lg btn-primary px-3 py-1.5 text-xs font-medium text-white">
               <Bookmark className="size-3.5" /> Save as report

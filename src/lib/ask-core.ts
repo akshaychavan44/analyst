@@ -1,6 +1,6 @@
 import { generateText, Output } from "ai";
 import { z } from "zod";
-import { getModel, isModelUnavailable, modelCandidates } from "@/lib/ai";
+import { isModelUnavailable, withAvailableModel } from "@/lib/ai";
 
 /**
  * The AI part of "Ask a question": the rules for writing SQL, the answer shape and the call to
@@ -127,27 +127,10 @@ export function buildPrompt({ question, tables, previous, template, links }: Ask
 /** Asks Gemini (trying each available model) and returns its answer, or throws the last error. */
 export async function askAi(input: AskRequest): Promise<AiAnswer> {
   const prompt = buildPrompt(input);
-  let lastError: unknown = null;
-  for (const modelName of modelCandidates()) {
-    try {
-      const { output } = await generateText({
-        model: getModel(modelName),
-        system: SYSTEM,
-        prompt,
-        output: Output.object({ schema: answerSchema }),
-      });
-      return { ...output, sql: output.kind === "text" ? "" : output.sql, checks: output.kind === "text" ? [] : output.checks };
-    } catch (err) {
-      lastError = err;
-      if (isModelUnavailable(err)) {
-        console.warn(`model ${modelName} unavailable, trying next`, (err as Error).message);
-        continue;
-      }
-      break;
-    }
-  }
-
-  throw lastError;
+  const { output } = await withAvailableModel((model) =>
+    generateText({ model, system: SYSTEM, prompt, output: Output.object({ schema: answerSchema }) }),
+  );
+  return { ...output, sql: output.kind === "text" ? "" : output.sql, checks: output.kind === "text" ? [] : output.checks };
 }
 
 /** Turns an AI error into a plain-English message that says what actually went wrong. */
