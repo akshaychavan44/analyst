@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CircleCheck, Clock, HardDrive, KeyRound, LoaderCircle, LogOut, Mail, TriangleAlert } from "lucide-react";
-import { clearDevice, keepOnDevice, setKeepOnDevice } from "@/lib/data/session";
+import { clearDevice, clearUnlessKept, keepOnDevice, setKeepOnDevice } from "@/lib/data/session";
 import { IDLE_MINUTES } from "./IdleGuard";
 import { createClient } from "@/lib/supabase/client";
 import { AppHeader } from "./AppHeader";
@@ -71,7 +71,7 @@ export function Settings({ email }: { email: string | null }) {
             <button
               type="button"
               onClick={async () => {
-                await clearDevice();
+                await clearUnlessKept();
                 signOutForm.current?.submit();
               }}
               className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-red-50 text-red-600 text-sm font-medium py-2.5 hover:bg-red-100"
@@ -138,13 +138,13 @@ export function Settings({ email }: { email: string | null }) {
               <span className="block font-medium">Keep my files on this device</span>
               <span className="block text-zinc-600">
                 {keep
-                  ? "Files and answers on the Ask page stay after a reload. Turn this off on a shared phone or computer."
-                  : "Files and answers live only in the open tab and are gone when you close it or reload."}
+                  ? "Files and answers on the Ask page are still here after you sign out and back in. Turn this off on a shared phone or computer."
+                  : `Files and answers are gone when you close or reload the tab, sign out, or leave it unused for ${IDLE_MINUTES} minutes.`}
               </span>
             </span>
           </label>
           <p className="text-zinc-600">
-            For privacy, files on this device are always cleared after {IDLE_MINUTES} minutes without use, and when you sign out.
+            Files are kept in this browser only, separately for each account. They don&apos;t appear on your other devices.
             Saved reports are not affected.
           </p>
           <button

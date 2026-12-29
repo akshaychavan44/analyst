@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect } from "react";
-import { clearDevice } from "@/lib/data/session";
+import { clearDevice, keepOnDevice } from "@/lib/data/session";
 
 export const IDLE_MINUTES = 30;
 const LAST_KEY = "analyst.lastActive";
 
 /**
- * After 30 minutes with no taps, clicks, typing or scrolling, the files and answers kept on
+ * Only when "Keep my files on this device" is off in Settings (shared computers):
+ * after 30 minutes with no taps, clicks, typing or scrolling, the files and answers kept on
  * this device are deleted and the in-browser database is stopped (freeing its memory).
  * Works across tabs and survives a phone putting the tab to sleep: the time of the last
  * activity is kept in sessionStorage (a timestamp only, never data) and checked on return.
@@ -31,7 +32,7 @@ export function IdleGuard() {
       }
     };
     const check = async () => {
-      if (cleared || now() - last() < IDLE_MINUTES * 60_000) return;
+      if (cleared || keepOnDevice() || now() - last() < IDLE_MINUTES * 60_000) return;
       cleared = true;
       await clearDevice();
       mark();

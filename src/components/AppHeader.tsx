@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { CircleHelp, Contact, User, LayoutDashboard, LogOut, MessageSquareText, Settings, Users } from "lucide-react";
 import { BrandLogo } from "./BrandMark";
-import { clearDevice } from "@/lib/data/session";
+import { clearUnlessKept } from "@/lib/data/session";
 import { IdleGuard } from "./IdleGuard";
 import { startTour } from "./Tour";
 
@@ -82,7 +82,7 @@ function ProfileMenu({ email }: { email: string | null }) {
             <button
               type="button"
               onClick={async () => {
-                await clearDevice(); // don't leave this person's data on a shared phone/computer
+                await clearUnlessKept(); // files stay for the next sign-in, unless switched off in Settings
                 formRef.current?.submit();
               }}
               className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-sm text-red-600 hover:bg-red-50"
