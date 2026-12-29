@@ -1,15 +1,16 @@
 "use client";
 
 import { useEffect } from "react";
-import { clearDevice, keepOnDevice } from "@/lib/data/session";
+import { clearUnlessKept } from "@/lib/data/cloud";
+import { keepOnDevice } from "@/lib/data/session";
 
 export const IDLE_MINUTES = 30;
 const LAST_KEY = "analyst.lastActive";
 
 /**
  * Only when "Keep my files on this device" is off in Settings (shared computers):
- * after 30 minutes with no taps, clicks, typing or scrolling, the files and answers kept on
- * this device are deleted and the in-browser database is stopped (freeing its memory).
+ * after 30 minutes with no taps, clicks, typing or scrolling, this device is
+ * cleared and the person is signed out, so nobody else can open their cloud files either.
  * Works across tabs and survives a phone putting the tab to sleep: the time of the last
  * activity is kept in sessionStorage (a timestamp only, never data) and checked on return.
  */
@@ -34,11 +35,13 @@ export function IdleGuard() {
     const check = async () => {
       if (cleared || keepOnDevice() || now() - last() < IDLE_MINUTES * 60_000) return;
       cleared = true;
-      await clearDevice();
+      await clearUnlessKept();
       mark();
-      // The Ask page holds the tables on screen too, so reload it empty.
-      if (window.location.pathname.startsWith("/workspace")) window.location.replace("/workspace?cleared=idle");
-      else cleared = false;
+      const form = document.createElement("form");
+      form.method = "post";
+      form.action = "/auth/signout";
+      document.body.append(form);
+      form.submit();
     };
 
     check(); // the tab may have slept past the limit

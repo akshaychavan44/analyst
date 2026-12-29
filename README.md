@@ -7,7 +7,9 @@ Everything runs on free plans with no credit card: Vercel Hobby, Supabase Free, 
 
 ## How it works
 
-- **Your data stays in your browser.** Files are read and queried on your own computer with DuckDB.
+- **Your data is private.** Files are read and queried in your own browser with DuckDB. If an account turns on
+  cloud saving, a compressed private copy goes to Supabase Storage so the files show on all its devices
+  (`src/lib/data/cloud.ts`, `/api/files`); it can be switched off in Settings, which deletes the copies.
   Only column names and a few sample rows per table (whole sheet if it is tiny, like a data dictionary) go to the AI so it can write the SQL.
   Pressing **Explain this** on an answer also sends that result (first 50 rows plus totals) to the AI.
 - **Auto-clean** on every upload: trims text, blanks out `NA`/`-`, fixes numbers like `₹1,20,000` and `(500)`,

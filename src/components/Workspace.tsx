@@ -5,6 +5,7 @@ import {
   ArrowUp,
   Bookmark,
   CircleCheck,
+  Cloud,
   CodeXml,
   Combine,
   Contact,
@@ -30,6 +31,7 @@ import { downloadExcel } from "@/lib/data/export";
 import { checkTable, dropTable, loadFile, loadGoogleSheet } from "@/lib/data/load";
 import { quoteIdent, runLimitedQuery, runQuery } from "@/lib/data/duckdb";
 import { forgetTable, loadAnswers, rememberTable, restoreTables, saveAnswers } from "@/lib/data/session";
+import { attachPage, forgetCloud, pullCloud, pullIfStale, pushCloud, setCloud, type CloudStatus } from "@/lib/data/cloud";
 import { checkAnswer, explainDbError, preflight, type AnswerCheck } from "@/lib/data/answer-check";
 import { buildExplainInput } from "@/lib/data/explain";
 import type { NumberCheck } from "@/lib/ask-core";
@@ -107,25 +109,37 @@ export function Workspace({ email }: { email: string | null }) {
   const [answers, setAnswers] = useState<Answer[]>([]);
   const [asking, setAsking] = useState(false);
   const taken = useRef(new Set<string>());
+  const [cloud, setCloudStatus] = useState<CloudStatus>({ kind: "checking" });
+  const shown = useRef<TableInfo[]>([]);
   const fileInput = useRef<HTMLInputElement>(null);
   const bottom = useRef<HTMLDivElement>(null);
 
   // Bring back data and answers kept on this device (after a reload or switching apps on a phone).
   useEffect(() => {
     let live = true;
+    let detach = () => {};
+    const onVisible = () => {
+      if (document.visibilityState === "visible") pullIfStale();
+    };
     (async () => {
       const [saved, oldAnswers] = await Promise.all([restoreTables(), loadAnswers<Answer>()]);
       if (!live) return;
       saved.forEach((t) => taken.current.add(t.name));
-      setTables((prev) => [...saved.filter((t) => !prev.some((p) => p.name === t.name)), ...prev]);
+      show((prev) => [...saved.filter((t) => !prev.some((p) => p.name === t.name)), ...prev]);
       setAnswers((prev) => (prev.length ? prev : oldAnswers));
       setRestoring(false);
+      // Then bring in files saved from the person's other devices.
+      detach = attachPage({
+        tables: () => shown.current,
+        taken: taken.current,
+        onAdd: (t) => show((prev) => [...prev, t]),
+        onRemove: dropLocal,
+        onStatus: setCloudStatus,
+      });
+      void pullCloud();
+      document.addEventListener("visibilitychange", onVisible);
       // Opened from the dashboard's "Use as format": show the format list with that report picked out.
       const params = new URLSearchParams(window.location.search);
-      if (params.get("cleared") === "idle") {
-        setTrackerNote("Your files were cleared from this device after 30 minutes without use, to keep them private. Add them again to carry on.");
-        window.history.replaceState(null, "", "/workspace");
-      }
       // Opened from Records' "Ask AI": load that list as a table.
       const recordsId = params.get("records");
       if (recordsId) {
@@ -141,6 +155,8 @@ export function Workspace({ email }: { email: string | null }) {
     })();
     return () => {
       live = false;
+      detach();
+      document.removeEventListener("visibilitychange", onVisible);
     };
     // Runs once when the page opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -150,17 +166,26 @@ export function Workspace({ email }: { email: string | null }) {
     if (!restoring) saveAnswers(answers);
   }, [answers, restoring]);
 
+  /** Changes the list of tables. The ref is what cloud saving reads, between renders. */
+  function show(change: (prev: TableInfo[]) => TableInfo[]) {
+    shown.current = change(shown.current);
+    setTables(shown.current);
+  }
+
   async function addTables(load: () => Promise<TableInfo[]>, label: string) {
     setBusy(label);
     setLoadError(null);
     try {
       const added = await load();
       if (added.length === 0) throw new Error("No data found in that file.");
-      setTables((prev) => [...prev, ...added]);
+      show((prev) => [...prev, ...added]);
       // Show the data check straight away when something needs a look.
       const flagged = added.find((t) => t.quality && t.quality.issues.length > 0);
       if (flagged) setCheckOpen(flagged.name);
-      for (const t of added) await rememberTable(t);
+      for (const t of added) {
+        await rememberTable(t);
+        void pushCloud(t.name);
+      }
       syncTracker(added);
       return true;
     } catch (e) {
@@ -208,15 +233,16 @@ export function Workspace({ email }: { email: string | null }) {
     setRecordsOpen(false);
     await addTables(async () => {
       const t = await loadRecordsTable(listId, taken.current);
-      setTables((prev) => prev.filter((p) => p.name !== t.name));
+      show((prev) => prev.filter((p) => p.name !== t.name));
       return [t];
     }, "Loading records…");
   }
 
   /** Adds a table made inside the app (combined data, a kept answer) and keeps it on this device. */
   async function addMadeTable(t: TableInfo) {
-    setTables((prev) => [...prev, t]);
+    show((prev) => [...prev, t]);
     await rememberTable(t);
+    void pushCloud(t.name);
   }
 
   async function onFiles(files: FileList | null) {
@@ -236,18 +262,33 @@ export function Workspace({ email }: { email: string | null }) {
     if (checkOpen === t.name) return setCheckOpen(null);
     if (!t.quality) {
       const checked = await checkTable(t);
-      setTables((prev) => prev.map((p) => (p.name === t.name ? checked : p)));
+      show((prev) => prev.map((p) => (p.name === t.name ? checked : p)));
       await rememberTable(checked);
     }
     setCheckOpen(t.name);
   }
 
-  async function removeTable(name: string) {
+  async function dropLocal(name: string) {
+    show((prev) => prev.filter((t) => t.name !== name));
+    setPreview((p) => (p?.table === name ? null : p));
     await dropTable(name);
     await forgetTable(name);
     taken.current.delete(name);
-    setTables((prev) => prev.filter((t) => t.name !== name));
-    if (preview?.table === name) setPreview(null);
+  }
+
+  async function removeTable(name: string) {
+    await dropLocal(name);
+    void forgetCloud(name);
+  }
+
+  async function chooseCloud(on: boolean) {
+    setCloudStatus({ kind: "checking" });
+    try {
+      await setCloud(on);
+      await pullCloud();
+    } catch (e) {
+      setCloudStatus({ kind: "error", message: e instanceof Error ? e.message : String(e) });
+    }
   }
 
   async function callAi(q: string, previous?: { sql: string; error: string }, format?: ReportFormat) {
@@ -383,6 +424,11 @@ export function Workspace({ email }: { email: string | null }) {
               <Database className="size-4 text-indigo-600" />
               <h2 className="font-semibold text-sm">Your data</h2>
               {ready && <span className="text-xs text-zinc-500">· {tables.length} table{tables.length > 1 ? "s" : ""}</span>}
+              {ready && cloud.kind === "saved" && (
+                <span className="inline-flex items-center gap-1 text-xs text-emerald-700" title="These files show on all your devices">
+                  <Cloud className="size-3.5" /> Saved
+                </span>
+              )}
             </div>
             {ready && (
               <div className={`grid w-full sm:w-auto sm:flex gap-1.5 [&>button]:justify-center [&>button]:whitespace-nowrap [&>button]:py-2 sm:[&>button]:py-1.5 ${tables.length > 1 ? "grid-cols-2 min-[420px]:grid-cols-4" : "grid-cols-3"}`}>
@@ -416,7 +462,7 @@ export function Workspace({ email }: { email: string | null }) {
             )}
           </div>
 
-          <div className="p-4 space-y-3">
+          <div className="p-4 space-y-3" data-cloud={cloud.kind}>
             {!ready && !restoring && (
               <button
                 onClick={() => fileInput.current?.click()}
@@ -500,6 +546,42 @@ export function Workspace({ email }: { email: string | null }) {
                 </div>
               </div>
             )}
+            {cloud.kind === "ask" && !restoring && (
+              <div className="rounded-xl bg-indigo-50 p-3 space-y-2 text-sm">
+                <p>
+                  <b className="font-medium">See your files on all your devices?</b> AskSheet can save the files you add in your private cloud
+                  storage. If you say no, they stay on this device only.
+                </p>
+                <div className="flex gap-2">
+                  <button onClick={() => chooseCloud(true)} className="rounded-lg btn-primary px-3 py-1.5 text-xs font-medium text-white">
+                    Save in the cloud
+                  </button>
+                  <button onClick={() => chooseCloud(false)} className="rounded-lg bg-white px-3 py-1.5 text-xs font-medium text-zinc-700">
+                    Only this device
+                  </button>
+                </div>
+              </div>
+            )}
+            {!restoring && (cloud.kind === "saving" || (cloud.kind === "checking" && !busy)) && (
+              <p className="flex items-center gap-2 text-xs text-zinc-500">
+                <LoaderCircle className="size-3.5 animate-spin" />
+                {cloud.kind === "saving" ? "Saving to your cloud…" : "Checking for files from your other devices…"}
+              </p>
+            )}
+            {cloud.kind === "error" && (
+              <p className="text-xs text-amber-800 bg-amber-50 rounded-lg p-2.5">
+                Cloud saving had a problem: {cloud.message}{" "}
+                <button
+                  onClick={() => {
+                    setCloudStatus({ kind: "checking" });
+                    void pullCloud();
+                  }}
+                  className="font-medium underline"
+                >
+                  Try again
+                </button>
+              </p>
+            )}
             {busy && (
               <p className="flex items-center gap-2 text-sm text-indigo-700">
                 <LoaderCircle className="size-4 animate-spin" /> {busy}
@@ -558,7 +640,7 @@ export function Workspace({ email }: { email: string | null }) {
                         </button>
                         <button
                           onClick={() => removeTable(t.name)}
-                          title="Remove"
+                          title={cloud.kind !== "off" && cloud.kind !== "ask" && !t.recordsListId ? "Remove from all your devices" : "Remove"}
                           className="grid place-items-center size-8 rounded-lg text-zinc-400 hover:bg-red-50 hover:text-red-600"
                         >
                           <X className="size-4" />
@@ -640,7 +722,7 @@ export function Workspace({ email }: { email: string | null }) {
         )}
         {!ready && !restoring && (
           <p className="text-xs text-center text-zinc-500 px-6">
-            Your files stay on this device. Only column names and a few sample rows are sent to the AI to write the query. If you press “Explain this”,
+            {cloud.kind === "off" || cloud.kind === "ask" ? "Your files stay on this device" : "Your files are saved in your private cloud storage"}. Only column names and a few sample rows are sent to the AI to write the query. If you press “Explain this”,
             that answer’s results are sent too.
           </p>
         )}

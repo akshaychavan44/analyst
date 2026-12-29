@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { CircleCheck, Clock, HardDrive, KeyRound, LoaderCircle, LogOut, Mail, TriangleAlert } from "lucide-react";
-import { clearDevice, clearUnlessKept, keepOnDevice, setKeepOnDevice } from "@/lib/data/session";
+import { CircleCheck, Clock, Cloud, HardDrive, KeyRound, LoaderCircle, LogOut, Mail, TriangleAlert } from "lucide-react";
+import { clearUnlessKept, cloudSummary, setCloud } from "@/lib/data/cloud";
+import { clearDevice, keepOnDevice, setKeepOnDevice } from "@/lib/data/session";
 import { IDLE_MINUTES } from "./IdleGuard";
 import { createClient } from "@/lib/supabase/client";
 import { AppHeader } from "./AppHeader";
@@ -31,6 +32,11 @@ export function Settings({ email }: { email: string | null }) {
   // Read after the page loads (the setting lives in this browser only).
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => setKeep(keepOnDevice()), []);
+  const [cloudOn, setCloudOn] = useState<boolean | null>(null);
+  const [cloudUse, setCloudUse] = useState("");
+  const [cloudBusy, setCloudBusy] = useState(true);
+  const [cloudConfirm, setCloudConfirm] = useState(false);
+  const [cloudError, setCloudError] = useState<string | null>(null);
   const signOutForm = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
@@ -39,6 +45,33 @@ export function Settings({ email }: { email: string | null }) {
       .then((h) => setEmailReady(h.email === "set up"))
       .catch(() => setEmailReady(null));
   }, []);
+
+  async function readCloud() {
+    try {
+      const s = await cloudSummary();
+      const mb = (n: number) => (n / 1048576).toFixed(n < 10485760 ? 1 : 0);
+      setCloudOn(Boolean(s.enabled));
+      setCloudUse(`${s.files.length} file${s.files.length === 1 ? "" : "s"}, ${mb(s.files.reduce((n, f) => n + f.bytes, 0))} of ${mb(s.limit)} MB used.`);
+      setCloudError(null);
+    } catch (e) {
+      setCloudError(e instanceof Error ? e.message : String(e));
+    }
+    setCloudBusy(false);
+  }
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => void readCloud(), []);
+
+  async function switchCloud(on: boolean) {
+    setCloudConfirm(false);
+    setCloudBusy(true);
+    try {
+      await setCloud(on);
+      await readCloud();
+    } catch (e) {
+      setCloudError(e instanceof Error ? e.message : String(e));
+      setCloudBusy(false);
+    }
+  }
 
   async function changePassword(e: React.FormEvent) {
     e.preventDefault();
@@ -123,6 +156,47 @@ export function Settings({ email }: { email: string | null }) {
           </div>
         </Card>
 
+        <Card icon={<Cloud className="size-4" />} title="Files on all my devices">
+          <label className="flex items-start gap-3 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={Boolean(cloudOn)}
+              disabled={cloudBusy || cloudOn === null}
+              onChange={(e) => (e.target.checked ? switchCloud(true) : setCloudConfirm(true))}
+              className="mt-1 size-4"
+            />
+            <span>
+              <span className="block font-medium">Save my files in my private cloud storage</span>
+              <span className="block text-zinc-600">
+                Files you add on the Ask page show on every phone and computer where you sign in. Removing a file removes it everywhere.
+                Answers stay on the device where you asked.
+              </span>
+            </span>
+          </label>
+          {cloudConfirm && (
+            <div className="rounded-xl bg-amber-50 p-3 space-y-2">
+              <p>This deletes all your cloud copies now. Files stay only on devices that have already opened and kept them.</p>
+              <div className="flex gap-2">
+                <button onClick={() => switchCloud(false)} className="rounded-lg bg-red-600 text-white font-medium px-3 py-1.5">
+                  Delete cloud copies
+                </button>
+                <button onClick={() => setCloudConfirm(false)} className="rounded-lg bg-white font-medium px-3 py-1.5">
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
+          {cloudBusy ? (
+            <p className="flex items-center gap-2 text-zinc-500">
+              <LoaderCircle className="size-4 animate-spin" /> One moment…
+            </p>
+          ) : cloudError ? (
+            <p className="text-red-600">{cloudError}</p>
+          ) : (
+            cloudOn && <p className="text-zinc-600">{cloudUse}</p>
+          )}
+        </Card>
+
         <Card icon={<HardDrive className="size-4" />} title="Data on this device">
           <label className="flex items-start gap-3 cursor-pointer">
             <input
@@ -139,13 +213,12 @@ export function Settings({ email }: { email: string | null }) {
               <span className="block text-zinc-600">
                 {keep
                   ? "Files and answers on the Ask page are still here after you sign out and back in. Turn this off on a shared phone or computer."
-                  : `Files and answers are gone when you close or reload the tab, sign out, or leave it unused for ${IDLE_MINUTES} minutes.`}
+                  : `Nothing stays on this device after you close the tab or sign out, and ${IDLE_MINUTES} minutes without use signs you out.`}
               </span>
             </span>
           </label>
           <p className="text-zinc-600">
-            Files are kept in this browser only, separately for each account. They don&apos;t appear on your other devices.
-            Saved reports are not affected.
+            Each account&apos;s files are kept separately. Clearing this device does not delete files saved in your cloud or saved reports.
           </p>
           <button
             onClick={async () => {

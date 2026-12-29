@@ -149,6 +149,29 @@ create table if not exists public.app_users (
 );
 alter table public.app_users enable row level security;
 
+-- Each account's choices. cloud_files: null = not asked yet.
+create table if not exists public.user_prefs (
+  user_id uuid primary key,
+  cloud_files boolean,
+  cloud_epoch uuid
+);
+alter table public.user_prefs enable row level security;
+
+-- Uploaded files saved in the cloud, so they show on all of the account's devices.
+-- Separate from "datasets", which holds the copies saved reports run on.
+create table if not exists public.user_files (
+  id uuid primary key,
+  user_id uuid not null,
+  info jsonb not null,
+  hash text not null,
+  bytes bigint not null,
+  storage_path text not null,
+  ready boolean not null default false,
+  created_at timestamptz not null default now()
+);
+create index if not exists user_files_user_idx on public.user_files (user_id);
+alter table public.user_files enable row level security;
+
 -- Only the server (which checks who is signed in) may read or write these tables.
 alter table public.datasets enable row level security;
 alter table public.reports enable row level security;

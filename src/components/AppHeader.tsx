@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { CircleHelp, Contact, User, LayoutDashboard, LogOut, MessageSquareText, Settings, Users } from "lucide-react";
 import { BrandLogo } from "./BrandMark";
-import { clearUnlessKept } from "@/lib/data/session";
+import { clearUnlessKept } from "@/lib/data/cloud";
 import { IdleGuard } from "./IdleGuard";
 import { startTour } from "./Tour";
 

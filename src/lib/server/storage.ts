@@ -56,4 +56,26 @@ export async function removeFiles(paths: string[]): Promise<void> {
   if (paths.length) await adminClient().storage.from(BUCKET).remove(paths);
 }
 
+/** Deletes files and reports a failure (removeFiles ignores it). */
+export async function deleteFiles(paths: string[]): Promise<void> {
+  for (let i = 0; i < paths.length; i += 500) {
+    const { error } = await adminClient().storage.from(BUCKET).remove(paths.slice(i, i + 500));
+    if (error) throw new Error("The cloud copy could not be deleted. Please try again.");
+  }
+}
+
+/** Private download links that stop working after an hour. */
+export async function signedDownloads(paths: string[]): Promise<Map<string, string>> {
+  if (!paths.length) return new Map();
+  const { data, error } = await adminClient().storage.from(BUCKET).createSignedUrls(paths, 3600);
+  if (error || !data) throw new Error("Your cloud files could not be opened. Please try again.");
+  return new Map(data.flatMap((d) => (d.path && d.signedUrl ? [[d.path, d.signedUrl] as const] : [])));
+}
+
+/** Size of a stored file, or null if it isn't there. */
+export async function storedBytes(path: string): Promise<number | null> {
+  const { data } = await adminClient().storage.from(BUCKET).info(path);
+  return data?.size ?? null;
+}
+
 export const STORAGE_BUCKET = BUCKET;

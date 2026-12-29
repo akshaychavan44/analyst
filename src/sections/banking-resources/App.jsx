@@ -3,7 +3,7 @@ import {Fragment,useEffect,useRef,useState} from 'react';
 import {icons} from '../brand-icons.js';
 const heading='Clarity at every step. Without guessing where a number came from, what changed, or what’s right.';
 const resources=[
-{category:'Privacy',title:'Do my files leave my device? Only column names, a few sample rows, and results you ask it to explain reach the AI.',image:icons.ShieldCheck.soft,href:'/workspace'},
+{category:'Privacy',title:'Who sees my files? They are private to your account. Only column names, a few sample rows, and results you ask it to explain reach the AI.',image:icons.ShieldCheck.soft,href:'/workspace'},
 {category:'Getting started',title:'What can I upload? Excel, CSV files and Google Sheet links.',image:icons.FileSpreadsheet.soft,href:'/workspace'},
 {category:'Asking questions',title:'Do I need SQL or formulas? No, just ask in plain English.',image:icons.Code.soft,href:'/workspace'},
 {category:'Cost',title:'What does it cost? It is free to start, with no card needed.',image:icons.Sparkles.soft,href:'/workspace'}];

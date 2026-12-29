@@ -8,8 +8,8 @@ import type { TableInfo } from "./types";
 /**
  * Keeps the user's loaded tables (and recent answers) in the browser's own
  * storage (IndexedDB), so a page reload, a phone switching apps, or moving
- * between pages, or signing out and back in, never loses the data. Nothing here leaves
- * the device. Each account has its own store, so people sharing a browser never see
+ * between pages, or signing out and back in, never loses the data. Cloud copies are
+ * handled in cloud.ts. Each account has its own store, so people sharing a browser never see
  * each other's files in the app.
  */
 const OLD_DB_NAME = "analyst"; // one store for everybody, used until 2026-12-29
@@ -100,8 +100,8 @@ const KEEP_KEY = "analyst.keepOnDevice";
 
 /**
  * Whether loaded files and answers are kept on this device between visits (default yes),
- * including after signing out. When off (shared computers), data lives only in the open tab
- * and is gone when the tab closes, on sign-out, or after 30 minutes without use.
+ * including after signing out. When off (shared computers), data on this device lives
+ * only in the open tab, and 30 minutes without use signs the person out.
  * Only this yes/no choice is stored in localStorage, never any data.
  */
 export function keepOnDevice(): boolean {
@@ -125,31 +125,77 @@ const get = <T>(key: string) => idb<T | undefined>("readonly", (s) => s.get(key)
 const put = (key: string, value: unknown) => idb<IDBValidKey>("readwrite", (s) => s.put(value, key));
 const del = (key: string) => idb<undefined>("readwrite", (s) => s.delete(key));
 
-/** Saves a loaded table so it comes back after a reload. Best effort: failures are ignored. */
-export async function rememberTable(t: TableInfo): Promise<void> {
-  if (!keepOnDevice()) return;
+/** A table's rows as CSV text. */
+export async function tableCsv(name: string): Promise<string> {
+  const db = await getDb();
+  const file = `keep_${name}_${Date.now()}.csv`;
+  await execute(`COPY ${quoteIdent(name)} TO '${file}' (FORMAT CSV, HEADER)`);
+  const bytes = await db.copyFileToBuffer(file);
+  await db.dropFile(file).catch(() => {});
+  return new TextDecoder().decode(bytes);
+}
+
+/** Loads CSV text made by tableCsv as a table, with the same column types it had. */
+export async function importCsv(t: TableInfo, csv: string): Promise<void> {
+  const db = await getDb();
+  const file = `restore_${t.name}_${Date.now()}.csv`;
+  await db.registerFileText(file, csv);
+  const create = `CREATE OR REPLACE TABLE ${quoteIdent(t.name)} AS SELECT * FROM`;
+  const lit = (v: string) => `'${v.replace(/'/g, "''")}'`;
+  const columns = t.columns.map((c) => `${lit(c.name)}: ${lit(c.type)}`).join(", ");
   try {
-    const db = await getDb();
-    const file = `keep_${t.name}_${Date.now()}.csv`;
-    await execute(`COPY ${quoteIdent(t.name)} TO '${file}' (FORMAT CSV, HEADER)`);
-    const bytes = await db.copyFileToBuffer(file);
+    // Known types keep codes like 00123 as text; guessing would turn them into numbers.
+    await execute(`${create} read_csv('${file}', header = true, columns = {${columns}})`);
+  } catch {
+    await execute(`${create} read_csv_auto('${file}', header = true, sample_size = -1)`);
+  } finally {
     await db.dropFile(file).catch(() => {});
-    await put(`table:${t.name}`, { info: t, csv: new TextDecoder().decode(bytes) });
-    const names = (await get<string[]>("tables")) ?? [];
-    if (!names.includes(t.name)) await put("tables", [...names, t.name]);
-  } catch (e) {
-    console.warn("Could not keep table for later", e);
   }
 }
 
-export async function forgetTable(name: string): Promise<void> {
-  try {
+let writing: Promise<void> = Promise.resolve();
+/** Runs saves and deletes one after another, so two at once can't lose an entry from the list of tables. */
+function inTurn(step: () => Promise<void>): Promise<void> {
+  writing = writing.then(step).catch((e) => console.warn("Could not update the files kept on this device", e));
+  return writing;
+}
+
+/** Saves a loaded table so it comes back after a reload. Best effort: failures are ignored. */
+export function rememberTable(t: TableInfo): Promise<void> {
+  return inTurn(async () => {
+    if (!keepOnDevice()) return;
+    await put(`table:${t.name}`, { info: t, csv: await tableCsv(t.name) });
+    const names = (await get<string[]>("tables")) ?? [];
+    if (!names.includes(t.name)) await put("tables", [...names, t.name]);
+  });
+}
+
+export function forgetTable(name: string): Promise<void> {
+  return inTurn(async () => {
     await del(`table:${name}`);
     const names = (await get<string[]>("tables")) ?? [];
     await put("tables", names.filter((n) => n !== name));
-  } catch {
-    /* ignore */
-  }
+  });
+}
+
+/** Which cloud file a table is a copy of (see cloud.ts). */
+export interface CloudMark {
+  id: string;
+  epoch: string;
+}
+const marks = new Map<string, CloudMark | null>(); // also covers "Keep my files on this device" being off
+
+export async function getMark(name: string): Promise<CloudMark | null> {
+  if (!marks.has(name)) marks.set(name, (await get<CloudMark>(`cloud:${name}`).catch(() => undefined)) ?? null);
+  return marks.get(name) ?? null;
+}
+
+export function setMark(name: string, mark: CloudMark | null): Promise<void> {
+  marks.set(name, mark);
+  return inTurn(async () => {
+    if (!mark) await del(`cloud:${name}`);
+    else if (keepOnDevice()) await put(`cloud:${name}`, mark);
+  });
 }
 
 async function exists(name: string): Promise<boolean> {
@@ -170,13 +216,7 @@ export async function restoreTables(): Promise<TableInfo[]> {
       const saved = await get<{ info: TableInfo; csv: string }>(`table:${name}`);
       if (!saved) continue;
       if (!(await exists(name))) {
-        const db = await getDb();
-        const file = `restore_${name}_${Date.now()}.csv`;
-        await db.registerFileText(file, saved.csv);
-        await execute(
-          `CREATE OR REPLACE TABLE ${quoteIdent(name)} AS SELECT * FROM read_csv_auto('${file}', header = true, sample_size = -1)`,
-        );
-        await db.dropFile(file).catch(() => {});
+        await importCsv(saved.info, saved.csv);
       }
       out.push(saved.info);
     }
@@ -221,14 +261,10 @@ async function deleteSaved(): Promise<void> {
 
 /**
  * Removes everything kept on this device and stops the in-browser database, so the
- * data is also dropped from memory (used by Settings, and by the function below).
+ * data is also dropped from memory (used by Settings, sign-out and the idle timer).
  */
 export async function clearDevice(): Promise<void> {
+  marks.clear();
   await shutdownDb();
   await deleteSaved();
-}
-
-/** On sign-out: files stay for the next sign-in, unless "Keep my files on this device" is off. */
-export async function clearUnlessKept(): Promise<void> {
-  if (!keepOnDevice()) await clearDevice();
 }
