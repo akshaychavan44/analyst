@@ -117,6 +117,21 @@ export function recipientsOf(report: ReportRow): string[] {
   return list.length ? list : report.owner_email ? [report.owner_email] : [];
 }
 
+/** Reserved for examples and tests (RFC 2606): mail to these always bounces back to the sender. */
+const TEST_ADDRESS = /@(?:[^@]+\.)?(?:example\.(?:com|net|org)|example|test|invalid|localhost)$/i;
+
+/**
+ * Who gets the automatic morning email. Leaves out test addresses and anyone who asked
+ * for it to stop (NO_MORNING_EMAIL in Vercel, comma-separated). "Email now" is not affected.
+ */
+export function morningRecipientsOf(report: ReportRow): string[] {
+  const stopped = (process.env.NO_MORNING_EMAIL ?? "").toLowerCase().split(/[\s,;]+/).filter(Boolean);
+  return recipientsOf(report).filter((to) => {
+    const email = to.trim().toLowerCase();
+    return !TEST_ADDRESS.test(email) && !stopped.includes(email);
+  });
+}
+
 /** Emails the report (with Excel/PDF attached) to its recipients. */
 export async function emailReport(report: ReportRow, result: QueryResult, opts: { notes?: string[]; alertLines?: string[] } = {}) {
   const to = recipientsOf(report);

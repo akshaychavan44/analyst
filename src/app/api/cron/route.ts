@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { db } from "@/lib/server/db";
-import { checkAlerts, emailAlert, emailReport, isDue, runReport, toReport } from "@/lib/server/reports";
+import { checkAlerts, emailAlert, emailReport, isDue, morningRecipientsOf, runReport, toReport } from "@/lib/server/reports";
 
 export const maxDuration = 300;
 
@@ -22,7 +22,13 @@ export async function GET(request: NextRequest) {
 
   const log: { id: string; title: string; status: string }[] = [];
   for (const row of rows) {
-    const report = toReport(row);
+    const saved = toReport(row);
+    const report = { ...saved, recipients: morningRecipientsOf(saved) };
+    // Checked here because an empty list would fall back to the owner's address.
+    if (!report.recipients.length) {
+      log.push({ id: report.id, title: report.title, status: "skipped: morning email is off" });
+      continue;
+    }
     if (Date.now() - started > 270_000) {
       log.push({ id: report.id, title: report.title, status: "skipped: out of time" });
       continue;
