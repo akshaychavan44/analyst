@@ -10,6 +10,8 @@ export interface ColumnInfo {
 export interface TableInfo {
   name: string;
   source: string;
+  /** Later files whose rows were added to this table ("Add to it" on a monthly upload). */
+  addedFiles?: string[];
   /** Set when the table came from a Google Sheet link, so saved reports can re-read it live. */
   sheetUrl?: string;
   /** Set when the table is a records list (customers/employees), so saved reports read it live. */

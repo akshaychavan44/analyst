@@ -13,6 +13,16 @@ const schema = z.object({
   columns: z.array(z.object({ name: z.string().max(200), type: z.string().max(100) })).max(300),
 });
 
+/** The uploaded tables saved reports run on, and which reports use each one. */
+export const GET = withUser(async (user) => {
+  const sql = await db();
+  const rows = await sql`
+    select d.name, coalesce(array_agg(r.id) filter (where r.id is not null), '{}') as reports
+    from datasets d left join reports r on r.user_id = d.user_id and d.name = any(r.tables)
+    where d.user_id = ${user.id} and d.sheet_url is null and d.records_list_id is null group by d.name`;
+  return NextResponse.json({ datasets: rows });
+});
+
 /** Records a table for saved reports and returns a one-time link to upload its data. */
 export const POST = withUser(async (user, request: NextRequest) => {
   const parsed = schema.safeParse(await request.json().catch(() => null));

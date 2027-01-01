@@ -19,6 +19,9 @@ Everything runs on free plans with no credit card: Vercel Hobby, Supabase Free, 
   Every change is listed with its old value (shield button), and **Download clean Excel** gives the clean file back with a
   *Changes made* sheet. Blanks and unusual values are left alone, and rows that share an ID but differ are kept for a person to
   confirm: the orange *to confirm* link shows only those rows, to keep, correct or remove (`src/lib/data/confirm.ts`). Live Google Sheets in saved reports get the same cleaning. `npm run test:clean` checks it, also before every build.
+- **Monthly files** (`src/lib/data/monthly.ts`): when an uploaded file has the same columns as a table that is already here, AskSheet
+  asks *Add to it, replace it, or keep both?* Rows already there are not added twice, the two are cleaned together, and saved
+  reports that use the table are brought up to date.
 - **Ask → SQL → table + chart.** If the AI's SQL fails, it automatically gets one chance to fix it.
   You can also edit the SQL and run it yourself. Only read-only `SELECT` queries are allowed.
 

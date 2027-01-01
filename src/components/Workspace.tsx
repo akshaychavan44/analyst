@@ -37,18 +37,21 @@ import { quoteIdent, runQuery } from "@/lib/data/duckdb";
 import { forgetTable, loadAnswers, rememberTable, restoreTables, saveAnswers } from "@/lib/data/session";
 import { attachPage, forgetCloud, pullCloud, pullIfStale, pushCloud, setCloud, type CloudStatus } from "@/lib/data/cloud";
 import { answerQuestion, execSafely } from "@/lib/data/answer";
+import { toIdentifier } from "@/lib/data/clean";
 import { missingTables, type AnswerCheck } from "@/lib/data/answer-check";
+import { addMonth, findOlder, replaceMonth, type MonthlyMatch } from "@/lib/data/monthly";
 import { buildExplainInput } from "@/lib/data/explain";
 import type { NumberCheck } from "@/lib/ask-core";
 import type { ChartSpec, QueryResult, TableInfo } from "@/lib/data/types";
 import { AppHeader } from "./AppHeader";
 import { SaveReportPanel } from "./SaveReportPanel";
+import { MonthlyPanel } from "./MonthlyPanel";
 import { ProblemCards } from "./ProblemCards";
 import { QualityPanel } from "./QualityPanel";
 import { FormatPicker, type ReportFormat } from "./FormatPicker";
 import { CombinePanel } from "./CombinePanel";
 import { tableFromQuery } from "@/lib/data/combine";
-import { api } from "@/lib/reports/client";
+import { api, uploadTable } from "@/lib/reports/client";
 import { issueKey } from "@/lib/team/types";
 import { loadRecordsTable } from "@/lib/records/client";
 import type { RecordList } from "@/lib/records/fields";
@@ -111,13 +114,15 @@ function byFile(tables: TableInfo[]) {
           ? ["made", "Made in AskSheet"]
           : [`file:${file}`, file];
     const group = files.get(key) ?? { key, name, link: Boolean(t.sheetUrl), sheets: key.startsWith("file:"), tables: [] };
+    for (const f of t.addedFiles ?? []) if (!group.name.split(" + ").includes(f)) group.name += ` + ${f}`;
     group.tables.push({ t, title: group.sheets && sheet.length ? sheet.join(" › ") : t.name });
     files.set(key, group);
   }
   for (const f of files.values()) {
-    // One sheet, or the same file added twice: the table names tell them apart.
+    // A file with one sheet ("Sheet1"), or the same file added twice: the table names say more.
     const titles = f.tables.map((x) => x.title);
-    if (titles.length === 1 || new Set(titles).size < titles.length) f.tables.forEach((x) => (x.title = x.t.name));
+    const lone = titles.length === 1 && !f.tables[0].t.name.endsWith(`_${toIdentifier(titles[0], "data")}`);
+    if (lone || new Set(titles).size < titles.length) f.tables.forEach((x) => (x.title = x.t.name));
   }
   return [...files.values()];
 }
@@ -153,6 +158,9 @@ export function Workspace({ email }: { email: string | null }) {
   const [checkOpen, setCheckOpen] = useState<string | null>(null);
   const [formatsOpen, setFormatsOpen] = useState(false);
   const [combineOpen, setCombineOpen] = useState(false);
+  /** New files with the same columns as older data: add to it, or replace it? */
+  const [monthly, setMonthly] = useState<MonthlyMatch[]>([]);
+  const [savingMonthly, setSavingMonthly] = useState(false);
   const [trackerNote, setTrackerNote] = useState<string | null>(null);
   const [recordsOpen, setRecordsOpen] = useState(false);
   const [recordLists, setRecordLists] = useState<RecordList[] | null>(null);
@@ -340,8 +348,70 @@ export function Workspace({ email }: { email: string | null }) {
   async function onFiles(files: FileList | null) {
     if (!files) return;
     for (const file of Array.from(files)) {
-      await addTables(() => loadFile(file, taken.current), `Reading ${file.name}…`);
+      const before = shown.current;
+      const ok = await addTables(() => loadFile(file, taken.current), `Reading ${file.name}…`);
+      if (!ok) continue;
+      const added = shown.current.filter((t) => !before.includes(t));
+      try {
+        const found = await findOlder(added, before);
+        if (found.length) setMonthly((prev) => [...prev, ...found]);
+      } catch (e) {
+        console.warn("Could not compare with the earlier files", e); // the new file simply stays separate
+      }
     }
+  }
+
+  /** "Done" on the monthly question: adds or replaces, on this device, in the cloud and for saved reports. */
+  async function saveMonthly() {
+    setSavingMonthly(true);
+    setLoadError(null);
+    setPreview(null);
+    setCheckOpen(null);
+    const changed: TableInfo[] = [];
+    try {
+      for (const m of monthly) {
+        const find = (name: string) => shown.current.find((t) => t.name === name);
+        const [older, newer] = [find(m.older), find(m.newer)];
+        if (m.choice !== "both" && older && newer) {
+          const t = m.choice === "add" ? await addMonth(older, newer) : await replaceMonth(older, newer);
+          show((prev) => prev.filter((p) => p.name !== newer.name));
+          taken.current.delete(newer.name);
+          await forgetTable(newer.name);
+          void forgetCloud(newer.name);
+          await saveChanged(t);
+          changed.push(t);
+        }
+        setMonthly((prev) => prev.filter((x) => x.newer !== m.newer));
+      }
+      if (changed.length) await updateReports(changed);
+    } catch (e) {
+      setLoadError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSavingMonthly(false);
+    }
+  }
+
+  /** Saved reports run on their own copy of the data: brings it up to date after a monthly upload. */
+  async function updateReports(changed: TableInfo[]) {
+    let datasets: { name: string; reports: string[] }[];
+    try {
+      datasets = (await api<{ datasets: { name: string; reports: string[] }[] }>("/api/datasets")).datasets;
+    } catch {
+      return; // no saved reports to reach
+    }
+    const reports = new Set<string>();
+    for (const t of changed) {
+      const d = datasets.find((x) => x.name === t.name);
+      if (!d) continue;
+      try {
+        await uploadTable(t);
+        d.reports.forEach((id) => reports.add(id));
+      } catch (e) {
+        setLoadError(`The data is updated here, but not in your saved reports. ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
+    for (const id of reports) await api(`/api/reports/${id}/run`, { method: "POST" }).catch(() => {});
+    if (reports.size) setTrackerNote(`${reports.size} saved report${reports.size > 1 ? "s now use" : " now uses"} the new data.`);
   }
 
   /** "Use this as a demo": loads the sample workbook that ships with the app, the same way as a file the person picks. */
@@ -372,6 +442,7 @@ export function Workspace({ email }: { email: string | null }) {
   async function dropLocal(name: string) {
     show((prev) => prev.filter((t) => t.name !== name));
     setPreview((p) => (p?.table === name ? null : p));
+    setMonthly((prev) => prev.filter((m) => m.older !== name && m.newer !== name));
     await dropTable(name);
     await forgetTable(name);
     taken.current.delete(name);
@@ -780,6 +851,15 @@ export function Workspace({ email }: { email: string | null }) {
                   </section>
                 ))}
               </div>
+            )}
+            {monthly.length > 0 && !busy && (
+              <MonthlyPanel
+                matches={monthly}
+                tables={tables}
+                busy={savingMonthly}
+                onChoose={(newer, choice) => setMonthly((prev) => prev.map((m) => (m.newer === newer ? { ...m, choice } : m)))}
+                onSave={saveMonthly}
+              />
             )}
             {older.length > 0 && !busy && (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
