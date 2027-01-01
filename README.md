@@ -45,6 +45,13 @@ plain-English questions · table, chart and SQL · download as Excel.
 - Tables (`datasets`, `reports`, `alerts`) are created automatically on first use through `POSTGRES_URL`, which the
   Supabase–Vercel integration already set. Row-level security is on and only the server reads them.
 
+## Monthly report
+
+**Get PDF** on the Ask page makes one PDF: main numbers, a 12-month chart, the change from last month, the target, breakdowns
+(region, product, customer, …) and a short summary. AskSheet finds the sales table, date, amount and target by itself, looks up
+names for IDs, and the person can change the choices under **Look first**. Everything is worked out by code in the browser, with no
+AI request (`src/lib/monthly-report/`). `npm run test:report` checks it against separately calculated numbers, also before every build.
+
 ## Explain this
 
 Every answer with a result has an **Explain this** button. Gemini then writes a 2 to 4 sentence summary of the calculated

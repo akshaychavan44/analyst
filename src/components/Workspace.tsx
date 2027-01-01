@@ -46,6 +46,7 @@ import type { ChartSpec, QueryResult, TableInfo } from "@/lib/data/types";
 import { AppHeader } from "./AppHeader";
 import { SaveReportPanel } from "./SaveReportPanel";
 import { MonthlyPanel } from "./MonthlyPanel";
+import { MonthReportCard } from "./MonthReportCard";
 import { ProblemCards } from "./ProblemCards";
 import { QualityPanel } from "./QualityPanel";
 import { FormatPicker, type ReportFormat } from "./FormatPicker";
@@ -879,6 +880,7 @@ export function Workspace({ email }: { email: string | null }) {
                 </button>
               </div>
             )}
+            {ready && !busy && monthly.length === 0 && <MonthReportCard tables={tables} />}
           </div>
         </section>
 
