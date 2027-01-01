@@ -370,11 +370,13 @@ export function Workspace({ email }: { email: string | null }) {
     setLoadError(null);
     setPreview(null);
     setCheckOpen(null);
-    const changed: TableInfo[] = [];
+    const changed = new Map<string, TableInfo>();
+    // February may continue January, which was itself just added to December.
+    const now = new Map<string, string>();
     try {
       for (const m of monthly) {
         const find = (name: string) => shown.current.find((t) => t.name === name);
-        const [older, newer] = [find(m.older), find(m.newer)];
+        const [older, newer] = [find(now.get(m.older) ?? m.older), find(m.newer)];
         if (m.choice !== "both" && older && newer) {
           const t = m.choice === "add" ? await addMonth(older, newer) : await replaceMonth(older, newer);
           show((prev) => prev.filter((p) => p.name !== newer.name));
@@ -382,11 +384,12 @@ export function Workspace({ email }: { email: string | null }) {
           await forgetTable(newer.name);
           void forgetCloud(newer.name);
           await saveChanged(t);
-          changed.push(t);
+          changed.set(t.name, t);
+          now.set(newer.name, t.name);
         }
         setMonthly((prev) => prev.filter((x) => x.newer !== m.newer));
       }
-      if (changed.length) await updateReports(changed);
+      if (changed.size) await updateReports([...changed.values()]);
     } catch (e) {
       setLoadError(e instanceof Error ? e.message : String(e));
     } finally {
