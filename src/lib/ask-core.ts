@@ -112,6 +112,10 @@ SQL rules:
 Follow-up questions: earlier questions may be listed with their SQL. Use them only when the new question depends on them
 (e.g. "give me pie chart", "now only for West", "same by month"): keep the same numbers and filters and change only what is asked.
 When the new question stands on its own, ignore them.
+Language: the question may be in Hindi, Hinglish or another Indian language, and may come from speech, so words can be
+misspelt. Work out what is meant. Names and values said in Hindi are usually written in English in the data (e.g. "मुंबई" is 'Mumbai',
+"वेस्ट" is 'West'): use the spelling in the sample rows. Write the explanation in the question's own language and script.
+The title and the column aliases are always in English.
 Number checks: the app re-counts the key numbers straight from ONE raw table, without your SQL, and compares.
 For each check say which result column to compare and how to compute it from a single raw table:
 - measure: sum / avg / min / max of source_column, count (rows) or count_distinct of source_column, or "rows"

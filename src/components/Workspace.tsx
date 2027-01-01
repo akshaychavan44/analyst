@@ -47,6 +47,7 @@ import { AppHeader } from "./AppHeader";
 import { SaveReportPanel } from "./SaveReportPanel";
 import { MonthlyPanel } from "./MonthlyPanel";
 import { MonthReportCard } from "./MonthReportCard";
+import { useVoice, VoiceBar, VoiceButton } from "./VoiceInput";
 import { ProblemCards } from "./ProblemCards";
 import { QualityPanel } from "./QualityPanel";
 import { FormatPicker, type ReportFormat } from "./FormatPicker";
@@ -169,6 +170,7 @@ export function Workspace({ email }: { email: string | null }) {
   const [question, setQuestion] = useState("");
   const [answers, setAnswers] = useState<Answer[]>([]);
   const [asking, setAsking] = useState(false);
+  const voice = useVoice(setQuestion);
   const taken = useRef(new Set<string>());
   const [cloud, setCloudStatus] = useState<CloudStatus>({ kind: "checking" });
   const shown = useRef<TableInfo[]>([]);
@@ -971,6 +973,7 @@ export function Workspace({ email }: { email: string | null }) {
 
       {/* Question box, always at the bottom */}
       <div className="fixed inset-x-0 bottom-14 sm:bottom-0 z-30 bg-gradient-to-t from-canvas via-canvas/95 to-transparent pt-6 pb-3 sm:pb-5 px-4">
+        <VoiceBar voice={voice} />
         <form
           data-tour="ask"
           className="max-w-3xl mx-auto flex items-end gap-2 rounded-2xl bg-white shadow-lg shadow-zinc-200/60 p-2 focus-within:border-indigo-300 focus-within:ring-4 focus-within:ring-indigo-500/10"
@@ -991,7 +994,11 @@ export function Workspace({ email }: { email: string | null }) {
           </button>
           <textarea
             value={question}
-            onChange={(e) => setQuestion(e.target.value)}
+            onChange={(e) => {
+              voice.stop(); // typing takes over from speaking
+              voice.clear();
+              setQuestion(e.target.value);
+            }}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
@@ -1003,6 +1010,7 @@ export function Workspace({ email }: { email: string | null }) {
             placeholder={ready ? askHint : restoring ? "Loading your data…" : "Add data above to start"}
             className="min-w-0 flex-1 resize-none bg-transparent px-2 py-2 text-[15px] leading-6 max-h-32 focus:outline-none disabled:text-zinc-400 placeholder:whitespace-nowrap placeholder:overflow-hidden placeholder:text-ellipsis"
           />
+          <VoiceButton voice={voice} disabled={!ready || asking} />
           <button
             disabled={!ready || asking || !question.trim()}
             aria-label="Ask"

@@ -45,6 +45,12 @@ plain-English questions · table, chart and SQL · download as Excel.
 - Tables (`datasets`, `reports`, `alerts`) are created automatically on first use through `POSTGRES_URL`, which the
   Supabase–Vercel integration already set. Row-level security is on and only the server reads them.
 
+## Ask by voice
+
+The mic in the question box uses the browser's own speech recognition (free, no AI request), in English or Hindi. The words land in
+the box so they can be corrected before asking. In Chrome the speech goes to Google, in Safari to Apple, to be turned into text. The
+button is hidden in browsers without it (Firefox). Questions in Hindi or Hinglish are answered in the same language.
+
 ## Monthly report
 
 **Get PDF** on the Ask page makes one PDF: main numbers, a 12-month chart, the change from last month, the target, breakdowns

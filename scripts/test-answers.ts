@@ -145,6 +145,13 @@ async function main() {
     ["List the chart of accounts", null],
     ["Production line output by month", null],
     ["Apple pie sales by month", null],
+    ["क्षेत्र के हिसाब से बिक्री का पाई चार्ट दो", "pie"],
+    ["हर महीने की बिक्री का लाइन ग्राफ़ दिखाओ", "line"],
+    ["sales ka bar graph dikhao", "bar"],
+    ["बिक्री का चार्ट बनाओ", "any"],
+    ["पाई चार्ट नहीं, बार चार्ट दो", "bar"],
+    ["चार्ट के बिना कुल बिक्री बताओ", null],
+    ["इस महीने की कुल बिक्री कितनी है", null],
   ];
   for (const [q, want] of asks) expectThat(`"${q}" asks for: ${want ?? "no chart"}`, wantedChart(q) === want);
   const byMonth = await run(CASES[3].sql);

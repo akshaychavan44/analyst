@@ -23,6 +23,9 @@ function safe(text: string): string {
     .replace(/[^\x20-\x7E\xA0-\xFF]/g, "?");
 }
 
+/** False for text in another script, such as an explanation in Hindi: it is left out rather than printed as "????". */
+const printable = (text: string) => (text.match(/[^\x00-\u024F\u2000-\u20CF]/g)?.length ?? 0) < text.length / 5;
+
 function cellText(v: Cell): string {
   if (v === null) return "";
   if (typeof v === "number") return v.toLocaleString("en-IN", { maximumFractionDigits: 2 });
@@ -136,19 +139,18 @@ export async function buildPdf(
   const stamp = new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" });
   page.drawText(safe(`Created ${stamp} by AskSheet`), { x: M, y: y - 9, size: 9, font, color: GREY });
   y -= 18;
-  for (const text of [info.explanation, info.note].filter(Boolean) as string[]) {
+  for (const text of ([info.explanation, info.note].filter(Boolean) as string[]).filter(printable)) {
     for (const line of wrap(text, font, 10, W - 2 * M)) {
       page.drawText(line, { x: M, y: y - 10, size: 10, font });
       y -= 14;
     }
   }
-  if (info.notes?.trim()) {
+  const notes = info.notes?.trim().split(/\n+/).filter(printable) ?? [];
+  if (notes.some(Boolean)) {
     y -= 4;
     page.drawText("About this report", { x: M, y: y - 9, size: 9, font: bold, color: GREY });
     y -= 13;
-    const lines = info.notes
-      .trim()
-      .split(/\n+/)
+    const lines = notes
       .flatMap((p) => wrap(p, font, 9, W - 2 * M))
       .slice(0, 12);
     for (const line of lines) {

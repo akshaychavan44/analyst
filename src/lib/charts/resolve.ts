@@ -12,9 +12,20 @@ const NOT_WANTED =
 const NAMED =
   /\b(pie|donut|doughnut|bar|column|line)[\s-]*(?:charts?|graphs?|diagrams?)\b|\b(?:as|in|into|to|give|show)\s+(?:me\s+)?(?:an?\s+|the\s+)?(pie|donut|doughnut|bar|line)\b/gi;
 
+/** Hindi chart words, as people type or say them: "पाई चार्ट", "बार ग्राफ", "बिना चार्ट", "चार्ट नहीं चाहिए". */
+const inEnglish = (q: string) =>
+  q
+    .normalize("NFD")
+    .replace(/(?:चार्ट|ग्राफ\u093c?)\s+(?:के\s+)?(?:बिना|नहीं|मत|न)(?=\s|$)/g, " ")
+    .replace(/बिना\s+/g, "without ")
+    .replace(/(?:पाई|पाइ|पाय)(?=\s*(?:चार्ट|ग्राफ|chart|graph))/g, "pie")
+    .replace(/(?:बार|कॉलम)(?=\s*(?:चार्ट|ग्राफ|chart|graph))/g, "bar")
+    .replace(/(?:लाइन|लाईन)(?=\s*(?:चार्ट|ग्राफ|chart|graph))/g, "line")
+    .replace(/चार्ट|ग्राफ\u093c?/g, "chart");
+
 /** Which chart the question asks for, or null. With several named ("change pie chart to bar chart"), the last one counts. */
 export function wantedChart(question: string): WantedChart | null {
-  const q = question.replace(/\bcharts? of accounts?\b/gi, " ").replace(NOT_WANTED, " ");
+  const q = inEnglish(question).replace(/\bcharts? of accounts?\b/gi, " ").replace(NOT_WANTED, " ");
   const last = [...q.matchAll(NAMED)].at(-1);
   if (last) {
     const name = (last[1] ?? last[2]).toLowerCase();
