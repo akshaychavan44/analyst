@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { LoaderCircle, ShieldCheck } from "lucide-react";
+import Link from "next/link";
+import { ChartColumn, LoaderCircle, ShieldCheck } from "lucide-react";
 import { Panel } from "./ui";
 
 type Account = { user_id: string; email: string | null; status: "pending" | "approved" | "rejected"; created_at: string };
@@ -48,6 +49,7 @@ export function AccessPanel() {
 
   if (hidden) return null;
   return (
+    <>
     <Panel icon={<ShieldCheck className="size-4" />} title="Who can use AskSheet" bodyClassName="space-y-3 text-sm">
       <p className="text-zinc-600">New accounts can&apos;t use AskSheet until you approve them. You also get an email for each one.</p>
       {error && <p className="text-red-600">{error}</p>}
@@ -79,5 +81,14 @@ export function AccessPanel() {
         </ul>
       )}
     </Panel>
+    {accounts && (
+      <Panel icon={<ChartColumn className="size-4" />} title="Accuracy test" bodyClassName="space-y-3 text-sm">
+        <p className="text-zinc-600">Ask the real AI 100 questions with known right answers, and see how many it gets right.</p>
+        <Link href="/accuracy" className="inline-flex rounded-xl btn-primary text-white font-medium px-4 py-2.5">
+          Open the test
+        </Link>
+      </Panel>
+    )}
+    </>
   );
 }

@@ -5,13 +5,14 @@
   "scripts": {
     "predev": "node scripts/copy-duckdb.mjs",
     "dev": "next dev",
-    "prebuild": "node scripts/copy-duckdb.mjs && tsx scripts/test-answers.ts && tsx scripts/test-clean.ts",
+    "prebuild": "node scripts/copy-duckdb.mjs && tsx scripts/test-answers.ts && tsx scripts/test-clean.ts && tsx scripts/test-accuracy.ts",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
     "test:answers": "tsx scripts/test-answers.ts",
     "test:chart3d": "tsx scripts/test-chart3d.ts",
-    "test:clean": "tsx scripts/test-clean.ts"
+    "test:clean": "tsx scripts/test-clean.ts",
+    "test:accuracy": "tsx scripts/test-accuracy.ts"
   },
   "dependencies": {
     "@ai-sdk/google": "^4.0.139",

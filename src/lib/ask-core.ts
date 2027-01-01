@@ -164,7 +164,7 @@ export async function askAi(input: AskRequest): Promise<AiAnswer> {
 }
 
 /** Turns an AI error into a plain-English message that says what actually went wrong. */
-export function explainError(err: unknown): { error: string } {
+export function explainError(err: unknown): { error: string; limit?: boolean } {
   const e = err as { message?: string; statusCode?: number };
   const message = e?.message ?? String(err);
   if (message === "MISSING_AI_KEY") {
@@ -177,7 +177,7 @@ export function explainError(err: unknown): { error: string } {
     return { error: "Google refused the request (permission denied). Check that the Gemini API key is valid and enabled." };
   }
   if (e?.statusCode === 429 || /quota|rate limit|exhausted/i.test(message)) {
-    return { error: "The free Gemini limit was reached for now. Wait a minute and try again." };
+    return { error: "The free Gemini limit was reached for now. Wait a minute and try again.", limit: true };
   }
   if (isModelUnavailable(err)) {
     return { error: "None of the Gemini models are available to this key right now. Set GEMINI_MODEL in Vercel to a current model name." };

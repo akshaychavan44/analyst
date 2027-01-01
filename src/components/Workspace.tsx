@@ -27,16 +27,17 @@ import {
 } from "lucide-react";
 import { DataTable } from "./DataTable";
 import { ResultChart } from "./ResultChart";
-import { chartNote, needsMoreRows, resolveChart, wantedChart, withoutChartClaims } from "@/lib/charts/resolve";
+import { chartNote, resolveChart, wantedChart } from "@/lib/charts/resolve";
 import { downloadExcel } from "@/lib/data/export";
 import { downloadCleanExcel } from "@/lib/data/clean-export";
 import { confirmCount } from "@/lib/data/confirm";
 import { sourceIssues } from "@/lib/data/quality";
 import { checkTable, cleanAgain, dropTable, loadFile, loadGoogleSheet, needsCleaning } from "@/lib/data/load";
-import { quoteIdent, runLimitedQuery, runQuery } from "@/lib/data/duckdb";
+import { quoteIdent, runQuery } from "@/lib/data/duckdb";
 import { forgetTable, loadAnswers, rememberTable, restoreTables, saveAnswers } from "@/lib/data/session";
 import { attachPage, forgetCloud, pullCloud, pullIfStale, pushCloud, setCloud, type CloudStatus } from "@/lib/data/cloud";
-import { checkAnswer, explainDbError, missingTables, preflight, type AnswerCheck } from "@/lib/data/answer-check";
+import { answerQuestion, execSafely } from "@/lib/data/answer";
+import { missingTables, type AnswerCheck } from "@/lib/data/answer-check";
 import { buildExplainInput } from "@/lib/data/explain";
 import type { NumberCheck } from "@/lib/ask-core";
 import type { ChartSpec, QueryResult, TableInfo } from "@/lib/data/types";
@@ -46,7 +47,7 @@ import { ProblemCards } from "./ProblemCards";
 import { QualityPanel } from "./QualityPanel";
 import { FormatPicker, type ReportFormat } from "./FormatPicker";
 import { CombinePanel } from "./CombinePanel";
-import { linkHints, tableFromQuery } from "@/lib/data/combine";
+import { tableFromQuery } from "@/lib/data/combine";
 import { api } from "@/lib/reports/client";
 import { issueKey } from "@/lib/team/types";
 import { loadRecordsTable } from "@/lib/records/client";
@@ -394,68 +395,6 @@ export function Workspace({ email }: { email: string | null }) {
   // Recent answers came from a file that isn't loaded now: follow-ups can't work until it is back.
   const missing = restoring ? [] : missingTables(answers.filter((a) => a.sql && a.result).slice(-3).map((a) => a.sql), tables);
 
-  async function callAi(q: string, previous?: { sql: string; error: string }, format?: ReportFormat) {
-    const payload = {
-      question: q,
-      previous,
-      template: format ? { title: format.title, sql: format.sql, notes: format.notes } : undefined,
-      links: linkHints(tables),
-      missing: format ? undefined : missing.slice(0, 30),
-      // So a follow-up ("give me a pie chart") is understood. Not for formats: those carry their own SQL.
-      history: format
-        ? undefined
-        : answers
-            .filter((a) => a.sql && a.result && !a.error && a.sql.length <= 10_000 && !missingTables([a.sql], tables).length)
-            .slice(-3)
-            .map((a) => ({
-              question: a.question.slice(0, 2000),
-              sql: a.sql,
-              rowCount: a.result!.rows.length,
-              columns: a.result!.columns.slice(0, 50).map((c) => c.name),
-            })),
-      tables: await Promise.all(
-        tables.map(async (t) => ({
-          name: t.name,
-          rowCount: t.rowCount,
-          columns: t.columns,
-          keptFrom: t.source.startsWith("Answer: ") ? t.source.slice(8, 300) : undefined,
-          // Small sheets (notes, data dictionaries) are sent whole so the AI understands them.
-          sample: (await runQuery(`SELECT * FROM ${quoteIdent(t.name)} LIMIT ${t.rowCount <= 30 && t.columns.length <= 8 ? 30 : 3}`)).rows,
-        })),
-      ),
-    };
-    const res = await fetch("/api/ask", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    const body = await res.json();
-    if (!res.ok) throw new Error(body.error ?? "The AI request failed.");
-    return body as { kind: "query" | "text"; sql: string; explanation: string; title: string; chart: ChartSpec; checks?: NumberCheck[] };
-  }
-
-  /** Safety check, then runs the query, then re-counts the key numbers from the raw files. */
-  async function execSafely(
-    sql: string,
-    checks: NumberCheck[] = [],
-  ): Promise<{ result: QueryResult | null; error: string | null; check: AnswerCheck | null }> {
-    const pre = preflight(sql, tables);
-    if (pre.blocked) return { result: null, error: pre.blocked, check: null };
-    let result: QueryResult;
-    try {
-      result = await runLimitedQuery(sql.trim().replace(/;\s*$/, ""));
-    } catch (e) {
-      return { result: null, error: explainDbError(e instanceof Error ? e.message : String(e)), check: null };
-    }
-    let check: AnswerCheck | null = null;
-    try {
-      check = await checkAnswer({ sql, result, checks, tables, run: (q) => runLimitedQuery(q, 15_000) });
-    } catch {
-      check = { status: "verify", reasons: ["The numbers could not be re-checked this time."] };
-    }
-    return { result, error: null, check };
-  }
-
   async function ask(q: string, format?: ReportFormat) {
     if (!q.trim() || tables.length === 0 || asking) return;
     setFormatsOpen(false);
@@ -468,31 +407,16 @@ export function Workspace({ email }: { email: string | null }) {
         { id: newId(), ...a, ...(format && { notes: format.notes, title: format.saved ? format.title : a.title }) },
       ]);
     try {
-      let ai = await callAi(q, undefined, format);
-      if (ai.kind === "text" || !ai.sql.trim()) {
-        add({ question: q, ...ai, sql: "", chart: { type: "none", x: null, y: [] }, result: null, error: null });
-        return;
-      }
-      let run = await execSafely(ai.sql, ai.checks);
-      if (run.error) {
-        // One automatic retry: show the AI its error and let it fix the SQL.
-        ai = await callAi(q, { sql: ai.sql, error: run.error }, format);
-        run = await execSafely(ai.sql, ai.checks);
-      }
-      const wanted = format ? null : wantedChart(q);
-      if (wanted && run.result?.rows.length === 1) {
-        // They asked for a chart but one row can't be drawn: ask once more, for the breakdown.
-        try {
-          const ai2 = await callAi(q, { sql: ai.sql, error: needsMoreRows(wanted) });
-          const run2 = ai2.sql.trim() ? await execSafely(ai2.sql, ai2.checks) : null;
-          if (run2?.result && run2.result.rows.length > 1) [ai, run] = [ai2, run2];
-        } catch {
-          /* keep the first answer; the note below says why there is no chart */
-        }
-      }
-      const chart = run.result ? resolveChart(ai.chart, run.result, wanted) : ai.chart;
-      const note = run.result ? chartNote(wanted, chart, run.result, missing) : null;
-      add({ question: q, ...ai, explanation: run.error ? "" : note ? withoutChartClaims(ai.explanation) : ai.explanation, chart, chartNote: note, ...run });
+      const history = answers
+        .filter((a) => a.sql && a.result && !a.error && a.sql.length <= 10_000 && !missingTables([a.sql], tables).length)
+        .slice(-3)
+        .map((a) => ({
+          question: a.question.slice(0, 2000),
+          sql: a.sql,
+          rowCount: a.result!.rows.length,
+          columns: a.result!.columns.slice(0, 50).map((c) => c.name),
+        }));
+      add({ question: q, ...(await answerQuestion(q, tables, { history, missing, format })) });
     } catch (e) {
       add({
         question: q,
@@ -510,7 +434,7 @@ export function Workspace({ email }: { email: string | null }) {
   }
 
   async function rerun(id: string, sql: string) {
-    const run = await execSafely(sql, answers.find((a) => a.id === id)?.checks);
+    const run = await execSafely(sql, answers.find((a) => a.id === id)?.checks, tables);
     setAnswers((prev) =>
       prev.map((a) => {
         if (a.id !== id) return a;

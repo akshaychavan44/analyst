@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { authBypass, supabaseConfigured, supabaseKey, supabaseUrl } from "@/lib/supabase/config";
 import { ACCESS_COOKIE, ACCESS_COOKIE_SECONDS, accessCookieValid, accessCookieValue, accessStatus } from "@/lib/server/access";
 
-const PROTECTED = ["/workspace", "/dashboard", "/team", "/records", "/settings"];
+const PROTECTED = ["/workspace", "/dashboard", "/team", "/records", "/settings", "/accuracy"];
 // API calls that work without an approved account (health check, the daily job, the approve/reject links).
 const OPEN_API = ["/api/health", "/api/cron", "/api/access/decide"];
 
