@@ -60,9 +60,12 @@ export function resolveChart(spec: ChartSpec | null, result: QueryResult, wanted
 }
 
 /** Says why the chart the person asked for isn't the one shown. Null when they got it (or didn't ask). */
-export function chartNote(wanted: WantedChart | null, chart: ChartSpec, result: QueryResult): string | null {
+export function chartNote(wanted: WantedChart | null, chart: ChartSpec, result: QueryResult, missing: string[] = []): string | null {
   const rows = result.rows.length;
   if (!wanted || rows === 0) return null;
+  if (chart.type === "none" && rows === 1 && missing.length) {
+    return `No chart here: only a single row is left to draw from, because ${missing.join(", ")} isn't loaded right now. Add that file again under “Your data”, then ask once more.`;
+  }
   if (chart.type === "none") {
     return rows === 1
       ? "No chart here: this answer is a single row, and a chart needs at least 2 to compare. Try asking for a split, like “total sales by month as a pie chart”."

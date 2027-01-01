@@ -213,12 +213,17 @@ export async function restoreTables(): Promise<TableInfo[]> {
   try {
     const names = (await get<string[]>("tables")) ?? [];
     for (const name of names) {
-      const saved = await get<{ info: TableInfo; csv: string }>(`table:${name}`);
-      if (!saved) continue;
-      if (!(await exists(name))) {
-        await importCsv(saved.info, saved.csv);
+      // One file that can't be read must not keep the others from coming back.
+      try {
+        const saved = await get<{ info: TableInfo; csv: string }>(`table:${name}`);
+        if (!saved) continue;
+        if (!(await exists(name))) {
+          await importCsv(saved.info, saved.csv);
+        }
+        out.push(saved.info);
+      } catch (e) {
+        console.warn(`Could not restore ${name}`, e);
       }
-      out.push(saved.info);
     }
   } catch (e) {
     console.warn("Could not restore tables", e);

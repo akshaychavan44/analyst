@@ -33,7 +33,7 @@ import { checkTable, dropTable, loadFile, loadGoogleSheet } from "@/lib/data/loa
 import { quoteIdent, runLimitedQuery, runQuery } from "@/lib/data/duckdb";
 import { forgetTable, loadAnswers, rememberTable, restoreTables, saveAnswers } from "@/lib/data/session";
 import { attachPage, forgetCloud, pullCloud, pullIfStale, pushCloud, setCloud, type CloudStatus } from "@/lib/data/cloud";
-import { checkAnswer, explainDbError, preflight, type AnswerCheck } from "@/lib/data/answer-check";
+import { checkAnswer, explainDbError, missingTables, preflight, type AnswerCheck } from "@/lib/data/answer-check";
 import { buildExplainInput } from "@/lib/data/explain";
 import type { NumberCheck } from "@/lib/ask-core";
 import type { ChartSpec, QueryResult, TableInfo } from "@/lib/data/types";
@@ -294,17 +294,21 @@ export function Workspace({ email }: { email: string | null }) {
     }
   }
 
+  // Recent answers came from a file that isn't loaded now: follow-ups can't work until it is back.
+  const missing = restoring ? [] : missingTables(answers.filter((a) => a.sql && a.result).slice(-3).map((a) => a.sql), tables);
+
   async function callAi(q: string, previous?: { sql: string; error: string }, format?: ReportFormat) {
     const payload = {
       question: q,
       previous,
       template: format ? { title: format.title, sql: format.sql, notes: format.notes } : undefined,
       links: linkHints(tables),
+      missing: format ? undefined : missing.slice(0, 30),
       // So a follow-up ("give me a pie chart") is understood. Not for formats: those carry their own SQL.
       history: format
         ? undefined
         : answers
-            .filter((a) => a.sql && a.result && !a.error && a.sql.length <= 10_000)
+            .filter((a) => a.sql && a.result && !a.error && a.sql.length <= 10_000 && !missingTables([a.sql], tables).length)
             .slice(-3)
             .map((a) => ({
               question: a.question.slice(0, 2000),
@@ -390,8 +394,8 @@ export function Workspace({ email }: { email: string | null }) {
         }
       }
       const chart = run.result ? resolveChart(ai.chart, run.result, wanted) : ai.chart;
-      const note = run.result ? chartNote(wanted, chart, run.result) : null;
-      add({ question: q, ...ai, explanation: note ? withoutChartClaims(ai.explanation) : ai.explanation, chart, chartNote: note, ...run });
+      const note = run.result ? chartNote(wanted, chart, run.result, missing) : null;
+      add({ question: q, ...ai, explanation: run.error ? "" : note ? withoutChartClaims(ai.explanation) : ai.explanation, chart, chartNote: note, ...run });
     } catch (e) {
       add({
         question: q,
@@ -415,7 +419,7 @@ export function Workspace({ email }: { email: string | null }) {
         if (a.id !== id) return a;
         const wanted = wantedChart(a.question);
         const chart = run.result ? resolveChart(a.chart, run.result, wanted) : a.chart;
-        return { ...a, sql, ...run, summary: undefined, chart, chartNote: run.result ? chartNote(wanted, chart, run.result) : null };
+        return { ...a, sql, ...run, summary: undefined, chart, chartNote: run.result ? chartNote(wanted, chart, run.result, missing) : null };
       }),
     );
   }
@@ -614,6 +618,20 @@ export function Workspace({ email }: { email: string | null }) {
                   Try again
                 </button>
               </p>
+            )}
+            {missing.length > 0 && !busy && (
+              <div className="rounded-xl bg-amber-50 p-3 space-y-2 text-sm text-amber-900">
+                <p>
+                  <b className="font-medium break-words">{missing.join(", ")}</b> {missing.length > 1 ? "aren't" : "isn't"} loaded right now, but your last answers
+                  came from {missing.length > 1 ? "them" : "it"}.{" "}
+                  {cloud.kind === "checking" ? "Still looking in your cloud files…" : "Add it again to ask more about that data."}
+                </p>
+                {cloud.kind !== "checking" && (
+                  <button onClick={() => fileInput.current?.click()} className="rounded-lg btn-primary px-3 py-1.5 text-xs font-medium text-white">
+                    Add file
+                  </button>
+                )}
+              </div>
             )}
             {busy && (
               <p className="flex items-center gap-2 text-sm text-indigo-700">

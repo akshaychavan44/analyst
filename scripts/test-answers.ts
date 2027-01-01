@@ -6,7 +6,7 @@
  */
 import path from "node:path";
 import { DuckDBInstance, type DuckDBConnection } from "@duckdb/node-api";
-import { checkAnswer, preflight, type TableShape } from "../src/lib/data/answer-check";
+import { checkAnswer, missingTables, preflight, type TableShape } from "../src/lib/data/answer-check";
 import { buildExplainInput, EXPLAIN_MAX_ROWS } from "../src/lib/data/explain";
 import { buildExplainPrompt, explainRequestSchema } from "../src/lib/explain-core";
 import { chartNote, resolveChart, wantedChart, withoutChartClaims } from "../src/lib/charts/resolve";
@@ -170,6 +170,10 @@ async function main() {
   const asked = buildPrompt(followUp);
   expectThat("a follow-up carries the earlier question and SQL", asked.includes("Show total sales by month") && asked.includes(CASES[3].sql));
   expectThat("a kept answer is marked as one", asked.includes("1 rows, kept from an earlier answer: Top Sales Month"));
+
+  const gone = missingTables([CASES[3].sql, `WITH t AS (SELECT * FROM "Global_Superstore") SELECT * FROM t`], [{ name: "sales" }]);
+  expectThat("a file that earlier answers used but is gone is noticed", gone.join() === "global_superstore");
+  expectThat("the AI is told not to query it", buildPrompt({ ...followUp, missing: gone }).includes("Not loaded any more: global_superstore"));
 
   if (live) {
     const { askAi } = await import("../src/lib/ask-core");

@@ -74,6 +74,12 @@ function insideCall(before: string): boolean {
   return false;
 }
 
+/** Tables earlier answers were made from that aren't loaded any more (removed, or not on this device yet). */
+export function missingTables(sqls: string[], tables: { name: string }[]): string[] {
+  const known = new Set(tables.map((t) => t.name.toLowerCase()));
+  return [...new Set(sqls.flatMap(referencedTables).map((n) => n.toLowerCase()))].filter((n) => !known.has(n));
+}
+
 /** 1. Safety check, before the query runs. */
 export function preflight(sql: string, tables: TableShape[]): Preflight {
   const blocked = checkReadOnly(sql);
@@ -83,7 +89,7 @@ export function preflight(sql: string, tables: TableShape[]): Preflight {
   const unknown = referencedTables(sql).filter((n) => !known.has(n.toLowerCase()));
   if (unknown.length) {
     return {
-      blocked: `This query uses ${unknown.length > 1 ? "tables" : "a table"} that isn't in your files: ${unknown.join(", ")}.`,
+      blocked: `This needs data that isn't loaded right now: ${unknown.join(", ")}. Add ${unknown.length > 1 ? "those files" : "that file"} again under “Your data”, then ask once more.`,
       warnings: [],
       limit: null,
     };

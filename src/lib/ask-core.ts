@@ -39,6 +39,8 @@ export const askRequestSchema = z.object({
     )
     .max(3)
     .optional(),
+  /** Tables earlier answers used that aren't loaded now, so the AI says so instead of querying them. */
+  missing: z.array(z.string().max(200)).max(30).optional(),
   /** Likely links between tables (shared columns), to help questions that combine files. */
   links: z.array(z.string().max(500)).max(30).optional(),
   /** A saved report format to follow: same layout, adapted to the current data. */
@@ -122,7 +124,7 @@ Pick the most important number (e.g. the total or count the question asks for). 
 
 export type AiAnswer = z.infer<typeof answerSchema>;
 
-export function buildPrompt({ question, tables, previous, template, links, history }: AskRequest): string {
+export function buildPrompt({ question, tables, previous, template, links, history, missing }: AskRequest): string {
   const schemaText = tables
     .map(
       (t) =>
@@ -138,7 +140,10 @@ export function buildPrompt({ question, tables, previous, template, links, histo
         .map((h) => `- "${h.question}" -> ${h.rowCount} row${h.rowCount === 1 ? "" : "s"} (${h.columns.join(", ")})\n  SQL: ${h.sql}`)
         .join("\n")}`
     : "";
-  let prompt = `Today is ${new Date().toISOString().slice(0, 10)}.\n\n${schemaText}${linkText}${historyText}\n\nQuestion: ${question}`;
+  const missingText = missing?.length
+    ? `\n\nNot loaded any more: ${missing.join(", ")}. Never query these, even though earlier SQL did. If the question needs rows that only they had, answer with kind "text": name the missing table and ask the user to add that file again.`
+    : "";
+  let prompt = `Today is ${new Date().toISOString().slice(0, 10)}.\n\n${schemaText}${linkText}${historyText}${missingText}\n\nQuestion: ${question}`;
   if (template) {
     prompt += `\n\nThis is a saved report format called "${template.title}". Produce the same report layout (same kind of columns, grouping, sorting and chart) on the data above. Table and column names may differ from the format: map them to the closest matching ones.${template.sql ? `\nThe format's SQL was: ${template.sql}` : ""}${template.notes ? `\nThe format's notes: ${template.notes}` : ""}`;
   }
