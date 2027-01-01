@@ -45,6 +45,13 @@ plain-English questions · table, chart and SQL · download as Excel.
 - Tables (`datasets`, `reports`, `alerts`) are created automatically on first use through `POSTGRES_URL`, which the
   Supabase–Vercel integration already set. Row-level security is on and only the server reads them.
 
+## View-only share link
+
+**Dashboard → Share** makes a link for someone without an account. It shows the last saved results of the reports the owner ticks,
+and nothing else: no SQL, questions, notes, emails or other reports, and no query is run for a visitor (`src/lib/server/share.ts`,
+`/share/[token]`). The link holds a random 256-bit token, is hidden from search engines, and **Switch off** deletes the token, so the
+old address stops at once and never works again. It also stops when the owner's account is not approved any more.
+
 ## Ask by voice
 
 The mic in the question box uses the browser's own speech recognition (free, no AI request), in English or Hindi. The words land in

@@ -172,6 +172,18 @@ create table if not exists public.user_files (
 create index if not exists user_files_user_idx on public.user_files (user_id);
 alter table public.user_files enable row level security;
 
+-- A view-only dashboard for someone without an account. No row = the link is off. The token is the link's secret part.
+create table if not exists public.share_links (
+  user_id uuid primary key,
+  token text not null unique,
+  title text not null default '',
+  report_ids uuid[] not null default '{}',
+  opens integer not null default 0,
+  last_opened_at timestamptz,
+  created_at timestamptz not null default now()
+);
+alter table public.share_links enable row level security;
+
 -- Only the server (which checks who is signed in) may read or write these tables.
 alter table public.datasets enable row level security;
 alter table public.reports enable row level security;

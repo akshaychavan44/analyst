@@ -58,3 +58,26 @@ export function scheduleText(r: Pick<Report, "schedule" | "schedule_day">): stri
   if (r.schedule === "monthly") return `On day ${r.schedule_day} of every month`;
   return "Not scheduled";
 }
+
+/** The owner's view-only link for someone without an account. */
+export interface ShareLink {
+  token: string;
+  title: string;
+  report_ids: string[];
+  opens: number;
+  last_opened_at: string | null;
+}
+
+/** What a visitor of that link gets. */
+export interface SharedDashboard {
+  title: string;
+  reports: {
+    id: string;
+    title: string;
+    explanation: string;
+    chart: ChartSpec;
+    result: QueryResult | null;
+    rowCount: number;
+    updated_at: string | null;
+  }[];
+}

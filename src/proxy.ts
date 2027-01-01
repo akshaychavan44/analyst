@@ -4,8 +4,8 @@ import { authBypass, supabaseConfigured, supabaseKey, supabaseUrl } from "@/lib/
 import { ACCESS_COOKIE, ACCESS_COOKIE_SECONDS, accessCookieValid, accessCookieValue, accessStatus } from "@/lib/server/access";
 
 const PROTECTED = ["/workspace", "/dashboard", "/team", "/records", "/settings", "/accuracy"];
-// API calls that work without an approved account (health check, the daily job, the approve/reject links).
-const OPEN_API = ["/api/health", "/api/cron", "/api/access/decide"];
+// API calls that work without an approved account (health check, the daily job, the approve/reject links, a shared dashboard).
+const OPEN_API = ["/api/health", "/api/cron", "/api/access/decide", "/api/share/view"];
 
 export async function proxy(request: NextRequest) {
   const isProtected = PROTECTED.some((p) => request.nextUrl.pathname.startsWith(p));

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { Geist_Mono, Schibsted_Grotesk } from "next/font/google";
 import "./globals.css";
 import { Tour } from "@/components/Tour";
@@ -17,7 +18,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="en" className={`${brand.variable} ${geistMono.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col bg-canvas text-zinc-900">
         {children}
-        <Tour />
+        {/* Reads the address, which pages with a changing one (/share/…) only know when opened. */}
+        <Suspense fallback={null}>
+          <Tour />
+        </Suspense>
       </body>
     </html>
   );

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Bell, BookOpen, CalendarClock, LayoutTemplate, Download, FileText, LoaderCircle, Mail, RefreshCw, Table2, Trash2, TriangleAlert, Upload, CircleCheck, ChartColumn, Plus } from "lucide-react";
+import { Bell, BookOpen, CalendarClock, LayoutTemplate, Download, FileText, LoaderCircle, Mail, RefreshCw, Table2, Trash2, TriangleAlert, Upload, CircleCheck, ChartColumn, Plus, Link2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { loadFile, dropTable } from "@/lib/data/load";
 import type { QueryResult } from "@/lib/data/types";
@@ -13,6 +13,7 @@ import { Notice, PageHeader, Stat } from "./ui";
 import { DataTable } from "./DataTable";
 import { parseEmails, ReportSettingsForm, type ReportSettings } from "./ReportSettingsForm";
 import { ResultChart } from "./ResultChart";
+import { SharePanel } from "./SharePanel";
 import { resolveChart } from "@/lib/charts/resolve";
 
 interface DashboardData {
@@ -47,6 +48,7 @@ export function Dashboard({ email }: { email: string | null }) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [running, setRunning] = useState<Set<string>>(new Set());
   const [notes, setNotes] = useState<Record<string, string[]>>({});
+  const [shareOpen, setShareOpen] = useState(false);
   const autoRan = useRef(false);
 
   const load = useCallback(async () => {
@@ -109,6 +111,14 @@ export function Dashboard({ email }: { email: string | null }) {
           subtitle="Your saved reports, always on the latest data."
           actions={
             data && data.reports.length > 0 && (
+            <>
+            <button
+              onClick={() => setShareOpen((o) => !o)}
+              aria-expanded={shareOpen}
+              className="inline-flex items-center gap-1.5 rounded-xl btn-primary text-white text-sm font-medium px-4 py-2.5"
+            >
+              <Link2 className="size-4" /> Share
+            </button>
             <button
               onClick={async () => {
                 for (const r of data.reports) await refresh(r.id);
@@ -119,9 +129,12 @@ export function Dashboard({ email }: { email: string | null }) {
               <RefreshCw className={`size-4 ${running.size ? "animate-spin" : ""}`} />
               {running.size ? "Refreshing…" : "Refresh all"}
             </button>
+            </>
             )
           }
         />
+
+        {data && shareOpen && data.reports.length > 0 && <SharePanel reports={data.reports} />}
 
         {data && data.reports.length > 0 && (
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
