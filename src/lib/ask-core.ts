@@ -94,6 +94,8 @@ SQL rules:
 - Write exactly one read-only query: SELECT or WITH ... SELECT. Never modify data.
 - Only use the tables and columns given. Quote identifiers with double quotes if needed.
 - Use readable column aliases in snake_case (e.g. total_sales, month).
+- Split the numbers only when the question asks for it ("by", "per", "each", "-wise", "monthly", a list, a comparison, a chart).
+  "Total sales from January to March" or "how many orders in Q1" is ONE row with one number over the whole period, never one row per month.
 - For "by month" use strftime(date_col, '%Y-%m') AS month and ORDER BY month.
 - Round money and averages to 2 decimals. Sort results in a useful order.
 - Add LIMIT 1000 unless the question needs every row.

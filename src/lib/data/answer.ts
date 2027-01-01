@@ -2,7 +2,7 @@
 
 import type { NumberCheck } from "@/lib/ask-core";
 import { chartNote, needsMoreRows, resolveChart, wantedChart, withoutChartClaims } from "@/lib/charts/resolve";
-import { checkAnswer, explainDbError, preflight, type AnswerCheck } from "./answer-check";
+import { asksOneNumber, checkAnswer, explainDbError, preflight, type AnswerCheck } from "./answer-check";
 import { linkHints } from "./combine";
 import { quoteIdent, runLimitedQuery, runQuery } from "./duckdb";
 import type { ChartSpec, QueryResult, TableInfo } from "./types";
@@ -76,6 +76,11 @@ async function callAi(q: string, tables: TableInfo[], { history, missing, format
   return body as AiReply;
 }
 
+/** Tells the AI it split a number that was asked for as one. */
+const needsOneNumber = (rows: number) =>
+  `The query ran but returned ${rows} rows. The question asks for ONE number over everything it names, not a split. ` +
+  `Return exactly 1 row with that number (add up, count or average the raw rows directly, without GROUP BY).`;
+
 /** Safety check, then runs the query, then re-counts the key numbers from the raw files. */
 export async function execSafely(
   sql: string,
@@ -121,6 +126,22 @@ export async function answerQuestion(q: string, tables: TableInfo[], options: As
       if (run2?.result && run2.result.rows.length > 1) [ai, run] = [ai2, run2];
     } catch {
       /* keep the first answer; the note below says why there is no chart */
+    }
+  }
+  const split = () => !format && !wanted && (run.result?.rows.length ?? 0) > 1 && asksOneNumber(q);
+  if (split()) {
+    // They asked for one total but got it in pieces (January, February, March): ask once more, for the one number.
+    try {
+      const ai2 = await callAi(q, tables, options, { sql: ai.sql, error: needsOneNumber(run.result!.rows.length) });
+      const run2 = ai2.sql.trim() ? await execSafely(ai2.sql, ai2.checks, tables) : null;
+      if (run2?.result?.rows.length === 1) [ai, run] = [ai2, run2];
+    } catch {
+      /* keep the first answer, with the warning below */
+    }
+    if (split()) {
+      const rows = run.result!.rows.length;
+      const reasons = run.check?.status === "verify" ? run.check.reasons : [];
+      run.check = { status: "verify", reasons: [`The question asks for one number, but this answer is split into ${rows} rows. Ask for “one total”, or add them up.`, ...reasons] };
     }
   }
   const chart = run.result ? resolveChart(ai.chart, run.result, wanted) : ai.chart;

@@ -98,7 +98,7 @@ export function findMistake(e: Expect, result: QueryResult | null, text = ""): s
     if (e.count !== undefined && rows.length === want && rows.length > 1) return null;
     // A short comparison (2025, 2026, difference) is fine too, as long as the number is there.
     if (rows.length <= 4 && rows.some((r) => r.some((c) => near(number(c), want, e)))) return null;
-    return rows.length <= 4 ? `It says ${rows[0].map((c) => (typeof c === "number" ? nice(c) : plain(c))).join(", ")}.` : `It lists ${rows.length} rows instead of one number.`;
+    return rows.length === 1 ? `It says ${rows[0].map((c) => (typeof c === "number" ? nice(c) : plain(c))).join(", ")}.` : `It lists ${rows.length} rows instead of one number. The first one says ${rows[0].map((c) => (typeof c === "number" ? nice(c) : plain(c))).join(", ")}.`;
   }
   if (e.top !== undefined) return has(rows[0], e.top) ? null : `It says ${rows[0].map((c) => c ?? "(blank)").join(", ")}.`;
   if (e.list) {

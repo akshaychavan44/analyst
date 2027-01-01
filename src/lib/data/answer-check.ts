@@ -80,6 +80,22 @@ export function missingTables(sqls: string[], tables: { name: string }[]): strin
   return [...new Set(sqls.flatMap(referencedTables).map((n) => n.toLowerCase()))].filter((n) => !known.has(n));
 }
 
+const ONE_NUMBER = /^(?:(?:so|ok|okay|and|please|tell me|give me|calculate|find)[\s,]+)*(?:the\s+)?(?:how (?:much|many)|what(?:'s|’s| is| was| were| are)?\s+(?:the\s+|our\s+)*(?:total|overall|sum|combined|number|count|average)|(?:total|overall|sum|combined|number|count|average)\b)/i;
+/** Words that ask for a split, a list, a comparison or a chart, or that lean on an earlier question. */
+const SEVERAL =
+  /\b(?:by|per|each|every|all|wise|daily|weekly|monthly|quarterly|yearly|split|break ?down|broken|list|show|top|bottom|which|who|trend|compar\w*|vs|versus|differ\w*|various|change[ds]?|growth|grow|respectively|separate\w*|charts?|graphs?|now|same|instead|also|too|that|those|these|them|it|months|weeks|days|years|quarters|regions|categories|departments|branches|cities|states)\b|\w-?wise\b/i;
+
+/**
+ * True when the question asks for one number ("total sales from January to March"), so an answer with several rows
+ * misses the point even when each row is right. Only for clear cases: a split nobody asked for is better than
+ * a split that was asked for and is taken away.
+ */
+export function asksOneNumber(question: string): boolean {
+  const q = question.trim().replace(/\bbetween\b(.{1,40}?)\band\b/gi, "between$1to").replace(/,?\s*both\b.*$/i, "");
+  // "in West and East", "2025 and 2026" or "Jan, Feb, March" may well mean a number each.
+  return ONE_NUMBER.test(q) && q.split(",").length < 3 && !SEVERAL.test(q) && !/\band\b|&/i.test(q.replace(/^(?:\s*and\b)/i, ""));
+}
+
 /** 1. Safety check, before the query runs. */
 export function preflight(sql: string, tables: TableShape[]): Preflight {
   const blocked = checkReadOnly(sql);
