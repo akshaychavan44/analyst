@@ -6,11 +6,12 @@
  */
 import { findMistake, QUESTIONS, type Expect } from "../src/lib/accuracy/match";
 import type { Cell, QueryResult } from "../src/lib/data/types";
-import { asksOneNumber } from "../src/lib/data/answer-check";
+import { AGAIN, FIRST_TRY, RIGHT } from "../src/lib/accuracy/result";
+import { asksDifference, asksOneNumber, uninvitedFilters } from "../src/lib/data/answer-check";
 import { demoTables, toCell } from "./demo-tables";
 
 async function main() {
-  const { conn } = await demoTables();
+  const { conn, tables } = await demoTables();
 
   let failures = 0;
   const fail = (msg: string) => {
@@ -61,6 +62,35 @@ async function main() {
     ["Find duplicate phone numbers", false],
   ];
   for (const [q, one] of ones) if (asksOneNumber(q) !== one) fail(`"${q}" asks for ${one ? "one number" : "more than one number"}`);
+  for (const q of QUESTIONS) if (!q.expect.either_sign && asksDifference(q.question)) fail(`${q.id}. ${q.question}: taken for a difference`);
+  for (const [q, one] of [
+    ["What is the difference in sales between December 2026 and December 2025?", true],
+    ["difference between West and East sales", true],
+    ["Difference between sales and target by region", false],
+    ["Show the difference between order date and delivery date", false],
+  ] as const) if (asksDifference(q) !== one) fail(`"${q}" ${one ? "asks" : "does not ask"} for one difference`);
+
+  // A condition nobody asked for is noticed, and the ones the questions do ask for are left alone.
+  for (const q of QUESTIONS) for (const f of uninvitedFilters(q.question, q.sql, tables)) fail(`${q.id}. ${q.question}: "${f.column}" = "${f.value}" taken for a condition nobody asked for`);
+  const filters: [string, string, number][] = [
+    ["totl sals in oct 26", `SELECT round(sum("amount"), 2) AS total_sales FROM "s" WHERE strftime("order_date", '%Y-%m') = '2026-10' AND lower("order_status") = 'delivered'`, 1],
+    ["total sales in 2026", "SELECT sum(amount) FROM s WHERE order_status <> 'Cancelled'", 1],
+    ["total sales in 2026", "SELECT sum(amount) FROM s WHERE lower(trim(order_status)) NOT IN ('cancelled', 'returned')", 1],
+    ["total sales in 2026", "SELECT sum(amount) FROM s WHERE order_status ILIKE '%deliver%'", 1],
+    ["sales of cancled orders", "SELECT sum(amount) FROM s WHERE lower(order_status) = 'cancelled'", 0],
+    ["sales excluding cancelled and returned", "SELECT sum(amount) FROM s WHERE order_status NOT IN ('Cancelled', 'Returned')", 0],
+    ["total sales in wst", "SELECT sum(amount) FROM s WHERE lower(region) = lower('West')", 0],
+    ["customers in Bangalore", "SELECT count(*) FROM s WHERE city = 'Bengaluru'", 0],
+    ["मुंबई की कुल बिक्री", "SELECT sum(amount) FROM s WHERE city = 'Mumbai'", 0],
+    ["what percent of orders are bad", "SELECT 100.0 * sum(CASE WHEN order_status = 'Cancelled' THEN 1 ELSE 0 END) / count(*) FROM s", 0],
+    ["sales in October", "SELECT sum(amount) FROM s WHERE month = 'October' AND order_id = 'S26-0421'", 0],
+  ];
+  const shape = [{ name: "s", columns: ["order_status", "region", "city", "month", "order_id"].map((name) => ({ name, type: "VARCHAR" })) }];
+  for (const [q, sql, n] of filters) if (uninvitedFilters(q, sql, shape).length !== n) fail(`"${q}": ${n ? "a condition nobody asked for was not noticed" : "a wanted condition was taken for one nobody asked for"}`);
+
+  // The published result on /proof must add up.
+  if (RIGHT !== FIRST_TRY + AGAIN.length || RIGHT > QUESTIONS.length || AGAIN.some((a) => !QUESTIONS.some((q) => q.id === a.id))) fail("the published test result does not add up");
+
   const shown = QUESTIONS.filter((q) => q.expect.value !== undefined && !asksOneNumber(q.question));
   if (process.argv.includes("--list")) console.log(`One number, not recognised:\n${shown.map((q) => `  ${q.id}. ${q.question}`).join("\n")}`);
 

@@ -78,8 +78,12 @@ Every answer to a question is checked by code (no extra AI call):
 1. **Safety check** before the query runs: read-only, one query, only your own tables (not the database's settings), and a warning for inner joins that can leave rows out (`src/lib/data/answer-check.ts`, `sql-guard.ts`).
 2. **Number check** after it runs: the AI says which number matters; the app re-counts it straight from the raw table with its own simple query and compares, row by row for grouped answers.
 3. **Trust label**: "Checked ✓" when the re-count matches, "Please verify ⚠" with a short reason otherwise.
-4. **One number means one number**: when the question clearly asks for one total ("sales from January to March") and the answer comes back split into rows, the AI is asked once more for the single number. If it is still split, the label says "Please verify ⚠" (`asksOneNumber` in `answer-check.ts`).
+4. **Does it answer the question?** Even right numbers can miss it: three months instead of one total, two years without
+   the difference, or only delivered orders when nobody asked for that. Then the AI is asked once more. If it still misses,
+   the label says "Please verify ⚠" (`missesQuestion` in `src/lib/data/answer.ts`).
 5. **Test set**: `npm run test:answers` runs 20 questions with known answers and 9 wrong-on-purpose queries on the sample files in `tests/answers/`. Add `-- --live` to also ask the real AI (needs `GOOGLE_GENERATIVE_AI_API_KEY`). It also runs automatically before every build, so a Vercel deploy stops if a check breaks.
+6. **Proof**: the public page `/proof` shows the 100-question test, every right answer and the last result. The numbers are in
+   `src/lib/accuracy/result.ts`; change them only after a finished test on `/accuracy`.
 
 ## Setup (all free)
 

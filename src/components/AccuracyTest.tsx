@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { ChartColumn, CircleCheck, CircleX, Download, LoaderCircle, Pause, Play, RotateCcw, TriangleAlert } from "lucide-react";
 import { expectText, findMistake, QUESTIONS, TEST_FILE, type AccuracyQuestion } from "@/lib/accuracy/match";
 import { AiLimitError, answerQuestion } from "@/lib/data/answer";
@@ -187,6 +188,11 @@ export function AccuracyTest({ email }: { email: string | null }) {
         <PageHeader
           title="Accuracy test"
           subtitle="Asks the real AI 100 questions about the demo file and compares every answer with the right one."
+          actions={
+            <Link href="/proof" className="text-sm font-medium text-indigo-700 hover:underline">
+              See the public proof page
+            </Link>
+          }
         />
         {access === "checking" && (
           <p className="flex items-center gap-2 text-sm text-zinc-500">

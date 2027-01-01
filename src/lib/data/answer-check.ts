@@ -96,6 +96,52 @@ export function asksOneNumber(question: string): boolean {
   return ONE_NUMBER.test(q) && q.split(",").length < 3 && !SEVERAL.test(q) && !/\band\b|&/i.test(q.replace(/^(?:\s*and\b)/i, ""));
 }
 
+/** "What is the difference in sales between December 2026 and December 2025?" The two numbers alone are not the answer. */
+export function asksDifference(question: string): boolean {
+  const q = question.trim();
+  return /^(?:(?:and|please|tell me|give me|calculate|find)\s+)*(?:what(?:'s|’s| is| was)?\s+)?(?:the\s+)?(?:total\s+)?difference\b.*\b(?:between|from)\b/i.test(q) && !/\b(?:by|per|each|every|all|list|show)\b|wise\b|\b(?:month|dai|week|quarter|year)ly\b/i.test(q);
+}
+
+/** How many letters to change to turn one word into the other. */
+function editDistance(a: string, b: string): number {
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    row = next;
+  }
+  return row[b.length];
+}
+
+/**
+ * Conditions on a text column whose value nobody mentioned, like status = 'delivered' for "total sales in October".
+ * The re-count can't notice these, since the AI gives it the same condition. `said` is the question plus anything it
+ * may lean on (earlier questions and their SQL). Spelling mistakes are fine; questions in Hindi letters are skipped,
+ * because names are written differently there.
+ */
+export function uninvitedFilters(said: string, sql: string, tables: TableShape[]): { column: string; value: string; not: boolean }[] {
+  if (/[^\u0000-\u024f\u2000-\u20ff]/.test(said)) return [];
+  const words = said.toLowerCase().match(/[a-z]{2,}/g) ?? [];
+  const known = (value: string) =>
+    (value.toLowerCase().match(/[a-z]{3,}/g) ?? []).some((v) =>
+      words.some((w) => w === v || (w.length > 3 && v.length > 3 && w.slice(0, 4) === v.slice(0, 4)) || (w.length > 2 && editDistance(w, v) <= Math.floor(Math.max(w.length, v.length) / 3))),
+    );
+  const text = new Set(tables.flatMap((t) => t.columns.filter((c) => /char|text|string/i.test(c.type)).map((c) => c.name.toLowerCase())));
+  // CASE and FILTER only fill one column, they don't drop any rows.
+  const body = sql.replace(/\bcase\b[\s\S]*?\bend\b/gi, " ").replace(/\bfilter\s*\(\s*where(?:[^()]|\([^()]*\))*\)/gi, " ");
+  const found: { column: string; value: string; not: boolean }[] = [];
+  const re = /(?:"([^"]+)"|\b([A-Za-z_]\w*))\s*(?:\s+as\s+varchar\s*)?\)*\s*(=|<>|!=|\bnot\s+i?like\b|\bi?like\b|\bnot\s+in\b|\bin\b)\s*\(?\s*((?:(?:lower|upper|trim)\s*\(\s*)*'(?:[^']|'')*'\)*(?:\s*,\s*(?:(?:lower|upper|trim)\s*\(\s*)*'(?:[^']|'')*'\)*)*)/gi;
+  for (const m of body.matchAll(re)) {
+    const column = m[1] ?? m[2];
+    if (!text.has(column.toLowerCase())) continue;
+    const values = [...m[4].matchAll(/'((?:[^']|'')*)'/g)].map((v) => v[1].replace(/''/g, "'").replace(/%/g, "").trim());
+    // Codes and very short values (Y, N, S26-0421) can't be judged by their letters.
+    if (!values.length || values.some((v) => !/^[a-z][a-z .&'-]{2,}$/i.test(v)) || values.some(known)) continue;
+    found.push({ column, value: values.join(", "), not: /^(?:<>|!=|not)/i.test(m[3]) });
+  }
+  return found;
+}
+
 /** 1. Safety check, before the query runs. */
 export function preflight(sql: string, tables: TableShape[]): Preflight {
   const blocked = checkReadOnly(sql);
