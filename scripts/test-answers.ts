@@ -9,6 +9,8 @@ import { DuckDBInstance, type DuckDBConnection } from "@duckdb/node-api";
 import { checkAnswer, preflight, type TableShape } from "../src/lib/data/answer-check";
 import { buildExplainInput, EXPLAIN_MAX_ROWS } from "../src/lib/data/explain";
 import { buildExplainPrompt, explainRequestSchema } from "../src/lib/explain-core";
+import { chartNote, resolveChart, wantedChart, withoutChartClaims } from "../src/lib/charts/resolve";
+import { askRequestSchema, buildPrompt } from "../src/lib/ask-core";
 import { stripSemicolon } from "../src/lib/data/sql-guard";
 import type { Cell, QueryResult } from "../src/lib/data/types";
 import { CASES, TRAPS, type Expect } from "../tests/answers/cases";
@@ -130,9 +132,48 @@ async function main() {
   const tied = buildExplainInput("q", "t", { columns: long.columns, rows: [{ city: "West", sales: 5 }, { city: "East", sales: 5 }] });
   expectThat("a tie names every winner", tied.facts[0].includes("highest 5 (West, East)"));
 
+  console.log(`\n4) Charts people ask for`);
+  const asks: [string, ReturnType<typeof wantedChart>][] = [
+    ["Give me pie chart", "pie"],
+    ["show sales by region as a pie", "pie"],
+    ["Change the pie chart to a bar chart", "bar"],
+    ["bar chart instead of pie chart", "bar"],
+    ["don't show pie chart, give line graph", "line"],
+    ["Show a chart of sales", "any"],
+    ["Total sales by region", null],
+    ["Total sales without a chart", null],
+    ["List the chart of accounts", null],
+    ["Production line output by month", null],
+    ["Apple pie sales by month", null],
+  ];
+  for (const [q, want] of asks) expectThat(`"${q}" asks for: ${want ?? "no chart"}`, wantedChart(q) === want);
+  const byMonth = await run(CASES[3].sql);
+  const top = await run(`${CASES[3].sql.replace("ORDER BY month", "ORDER BY total_sales DESC")} LIMIT 1`);
+  const pie = { type: "pie" as const, x: "month", y: ["total_sales"] };
+  const off = { type: "none" as const, x: null, y: [] };
+  expectThat("a pie is drawn even if the AI forgot to pick one", resolveChart(off, byMonth, "pie").type === "pie");
+  expectThat("no chart is added when nobody asked", resolveChart(off, byMonth).type === "none");
+  expectThat("a pie that was drawn needs no note", chartNote("pie", resolveChart(pie, byMonth, "pie"), byMonth) === null);
+  expectThat("one row: no chart, and the answer says why", /single row/.test(chartNote("pie", resolveChart(pie, top, "pie"), top) ?? ""));
+  const many = { ...long, rows: long.rows.slice(0, 13) };
+  const loss = { ...long, rows: [{ city: "A", sales: 5 }, { city: "B", sales: -2 }] };
+  for (const [name, r] of [["13 slices", many], ["a negative number", loss]] as const) {
+    const shown = resolveChart({ type: "pie", x: "city", y: ["sales"] }, r, "pie");
+    expectThat(`a pie with ${name} becomes bars, with a note`, shown.type === "bar" && chartNote("pie", shown, r) !== null);
+  }
+  expectThat("a claim about a missing chart is removed", withoutChartClaims("November was best. Shown in a pie chart format.") === "November was best.");
+  const followUp = askRequestSchema.parse({
+    question: "Give me pie chart",
+    tables: [{ name: "top_sales_month", rowCount: 1, columns: [], sample: [], keptFrom: "Top Sales Month" }],
+    history: [{ question: "Show total sales by month", sql: CASES[3].sql, rowCount: 5, columns: ["month", "total_sales"] }],
+  });
+  const asked = buildPrompt(followUp);
+  expectThat("a follow-up carries the earlier question and SQL", asked.includes("Show total sales by month") && asked.includes(CASES[3].sql));
+  expectThat("a kept answer is marked as one", asked.includes("1 rows, kept from an earlier answer: Top Sales Month"));
+
   if (live) {
     const { askAi } = await import("../src/lib/ask-core");
-    console.log(`\n4) Live: the real AI answers each question (${CASES.length})`);
+    console.log(`\n5) Live: the real AI answers each question (${CASES.length})`);
     const payloadTables = await Promise.all(
       tables.map(async (t) => ({
         name: t.name,

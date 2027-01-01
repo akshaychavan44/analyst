@@ -18,12 +18,26 @@ export const askRequestSchema = z.object({
         rowCount: z.number(),
         columns: z.array(z.object({ name: z.string().max(200), type: z.string().max(100) })).max(300),
         sample: z.array(z.record(z.string(), cell)).max(30),
+        /** Set for a table kept from an earlier answer ("Keep as table"): the answer's title. */
+        keptFrom: z.string().max(300).optional(),
       }),
     )
     .min(1)
     .max(30),
   previous: z
     .object({ sql: z.string().max(10000), error: z.string().max(2000) })
+    .optional(),
+  /** The last few questions and their SQL, oldest first, so follow-ups like "give me a pie chart" make sense. */
+  history: z
+    .array(
+      z.object({
+        question: z.string().max(2000),
+        sql: z.string().max(10000),
+        rowCount: z.number(),
+        columns: z.array(z.string().max(200)).max(50),
+      }),
+    )
+    .max(3)
     .optional(),
   /** Likely links between tables (shared columns), to help questions that combine files. */
   links: z.array(z.string().max(500)).max(30).optional(),
@@ -56,7 +70,7 @@ export const answerSchema = z.object({
   sql: z.string().describe('For "query": one DuckDB SELECT (or WITH ... SELECT) query that answers the question. For "text": an empty string.'),
   explanation: z
     .string()
-    .describe('For "query": one or two plain-English sentences on what the result shows. For "text": the full answer in simple language (a short paragraph or bullet points).'),
+    .describe('For "query": one or two plain-English sentences on what the numbers show; never mention the chart or its type. For "text": the full answer in simple language (a short paragraph or bullet points).'),
   title: z.string().describe("A short report title, under 8 words."),
   chart: z.object({
     type: z.enum(["bar", "line", "pie", "none"]),
@@ -90,6 +104,12 @@ SQL rules:
     If the lookup table may repeat a key, first keep one row per key (QUALIFY row_number() OVER (PARTITION BY key) = 1).
   * "Which X are missing from Y" / reconciliation: LEFT JOIN ... WHERE right key IS NULL, or FULL OUTER JOIN to compare both sides.
 - Chart: "line" for trends over time, "bar" for comparing categories, "pie" only for shares of a whole with at most 8 slices, "none" for single values or detailed lists.
+  * If the user asks for a chart, always return at least 2 rows, one per slice/bar/point. If they name the type, use that type (a pie may then have up to 12 slices).
+  * A single number or a single top row cannot be charted: chart the breakdown it comes from instead (e.g. top month -> total sales for every month).
+- Tables marked "kept from an earlier answer" are small summaries. When they have too few rows for the question, query the detailed data table instead.
+Follow-up questions: earlier questions may be listed with their SQL. Use them only when the new question depends on them
+(e.g. "give me pie chart", "now only for West", "same by month"): keep the same numbers and filters and change only what is asked.
+When the new question stands on its own, ignore them.
 Number checks: the app re-counts the key numbers straight from ONE raw table, without your SQL, and compares.
 For each check say which result column to compare and how to compute it from a single raw table:
 - measure: sum / avg / min / max of source_column, count (rows) or count_distinct of source_column, or "rows"
@@ -102,18 +122,23 @@ Pick the most important number (e.g. the total or count the question asks for). 
 
 export type AiAnswer = z.infer<typeof answerSchema>;
 
-export function buildPrompt({ question, tables, previous, template, links }: AskRequest): string {
+export function buildPrompt({ question, tables, previous, template, links, history }: AskRequest): string {
   const schemaText = tables
     .map(
       (t) =>
-        `Table "${t.name}" (${t.rowCount} rows)\nColumns: ${t.columns
+        `Table "${t.name}" (${t.rowCount} rows${t.keptFrom ? `, kept from an earlier answer: ${t.keptFrom}` : ""})\nColumns: ${t.columns
           .map((c) => `${c.name} ${c.type}`)
           .join(", ")}\nSample rows: ${JSON.stringify(t.sample)}`,
     )
     .join("\n\n");
 
   const linkText = links?.length ? `\n\nHow the tables seem to connect:\n- ${links.join("\n- ")}` : "";
-  let prompt = `Today is ${new Date().toISOString().slice(0, 10)}.\n\n${schemaText}${linkText}\n\nQuestion: ${question}`;
+  const historyText = history?.length
+    ? `\n\nEarlier questions, oldest first:\n${history
+        .map((h) => `- "${h.question}" -> ${h.rowCount} row${h.rowCount === 1 ? "" : "s"} (${h.columns.join(", ")})\n  SQL: ${h.sql}`)
+        .join("\n")}`
+    : "";
+  let prompt = `Today is ${new Date().toISOString().slice(0, 10)}.\n\n${schemaText}${linkText}${historyText}\n\nQuestion: ${question}`;
   if (template) {
     prompt += `\n\nThis is a saved report format called "${template.title}". Produce the same report layout (same kind of columns, grouping, sorting and chart) on the data above. Table and column names may differ from the format: map them to the closest matching ones.${template.sql ? `\nThe format's SQL was: ${template.sql}` : ""}${template.notes ? `\nThe format's notes: ${template.notes}` : ""}`;
   }

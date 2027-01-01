@@ -26,7 +26,8 @@ import {
   X,
 } from "lucide-react";
 import { DataTable } from "./DataTable";
-import { ResultChart, resolveChart } from "./ResultChart";
+import { ResultChart } from "./ResultChart";
+import { chartNote, needsMoreRows, resolveChart, wantedChart, withoutChartClaims } from "@/lib/charts/resolve";
 import { downloadExcel } from "@/lib/data/export";
 import { checkTable, dropTable, loadFile, loadGoogleSheet } from "@/lib/data/load";
 import { quoteIdent, runLimitedQuery, runQuery } from "@/lib/data/duckdb";
@@ -61,6 +62,8 @@ interface Answer {
   /** How the app re-counts the key numbers (from the AI), and the result: "Checked" or "Please verify". */
   checks?: NumberCheck[];
   check?: AnswerCheck | null;
+  /** Why the chart they asked for isn't the one shown. */
+  chartNote?: string | null;
   /** Plain-English summary of the result, written by the AI when "Explain this" is pressed. */
   summary?: string;
 }
@@ -297,11 +300,24 @@ export function Workspace({ email }: { email: string | null }) {
       previous,
       template: format ? { title: format.title, sql: format.sql, notes: format.notes } : undefined,
       links: linkHints(tables),
+      // So a follow-up ("give me a pie chart") is understood. Not for formats: those carry their own SQL.
+      history: format
+        ? undefined
+        : answers
+            .filter((a) => a.sql && a.result && !a.error && a.sql.length <= 10_000)
+            .slice(-3)
+            .map((a) => ({
+              question: a.question.slice(0, 2000),
+              sql: a.sql,
+              rowCount: a.result!.rows.length,
+              columns: a.result!.columns.slice(0, 50).map((c) => c.name),
+            })),
       tables: await Promise.all(
         tables.map(async (t) => ({
           name: t.name,
           rowCount: t.rowCount,
           columns: t.columns,
+          keptFrom: t.source.startsWith("Answer: ") ? t.source.slice(8, 300) : undefined,
           // Small sheets (notes, data dictionaries) are sent whole so the AI understands them.
           sample: (await runQuery(`SELECT * FROM ${quoteIdent(t.name)} LIMIT ${t.rowCount <= 30 && t.columns.length <= 8 ? 30 : 3}`)).rows,
         })),
@@ -362,8 +378,20 @@ export function Workspace({ email }: { email: string | null }) {
         ai = await callAi(q, { sql: ai.sql, error: run.error }, format);
         run = await execSafely(ai.sql, ai.checks);
       }
-      const chart = run.result ? resolveChart(ai.chart, run.result) : ai.chart;
-      add({ question: q, ...ai, chart, ...run });
+      const wanted = format ? null : wantedChart(q);
+      if (wanted && run.result?.rows.length === 1) {
+        // They asked for a chart but one row can't be drawn: ask once more, for the breakdown.
+        try {
+          const ai2 = await callAi(q, { sql: ai.sql, error: needsMoreRows(wanted) });
+          const run2 = ai2.sql.trim() ? await execSafely(ai2.sql, ai2.checks) : null;
+          if (run2?.result && run2.result.rows.length > 1) [ai, run] = [ai2, run2];
+        } catch {
+          /* keep the first answer; the note below says why there is no chart */
+        }
+      }
+      const chart = run.result ? resolveChart(ai.chart, run.result, wanted) : ai.chart;
+      const note = run.result ? chartNote(wanted, chart, run.result) : null;
+      add({ question: q, ...ai, explanation: note ? withoutChartClaims(ai.explanation) : ai.explanation, chart, chartNote: note, ...run });
     } catch (e) {
       add({
         question: q,
@@ -383,7 +411,12 @@ export function Workspace({ email }: { email: string | null }) {
   async function rerun(id: string, sql: string) {
     const run = await execSafely(sql, answers.find((a) => a.id === id)?.checks);
     setAnswers((prev) =>
-      prev.map((a) => (a.id === id ? { ...a, sql, ...run, summary: undefined, chart: run.result ? resolveChart(a.chart, run.result) : a.chart } : a)),
+      prev.map((a) => {
+        if (a.id !== id) return a;
+        const wanted = wantedChart(a.question);
+        const chart = run.result ? resolveChart(a.chart, run.result, wanted) : a.chart;
+        return { ...a, sql, ...run, summary: undefined, chart, chartNote: run.result ? chartNote(wanted, chart, run.result) : null };
+      }),
     );
   }
 
@@ -857,6 +890,7 @@ function AnswerCard({
 
         {answer.result && (
           <>
+            {answer.chartNote && <p className="text-sm text-amber-900 bg-amber-50 rounded-lg p-3">{answer.chartNote}</p>}
             {answer.chart.type !== "none" && !showTable && <ResultChart spec={answer.chart} result={answer.result} />}
             {(showTable || answer.chart.type === "none") && (
               <DataTable columns={answer.result.columns} rows={answer.result.rows} />

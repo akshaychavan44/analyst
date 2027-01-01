@@ -18,30 +18,9 @@ import {
 import { Box, ChartColumn } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import { COLORS } from "@/lib/charts/colors";
-import { buildModel3D, measures3D } from "@/lib/charts/model3d";
+import { buildModel3D, measures3D, share } from "@/lib/charts/model3d";
 import type { ChartSpec, QueryResult } from "@/lib/data/types";
 import { Chart3D } from "./Chart3D";
-
-/** Keeps the AI's chart choice only if it fits the actual result; otherwise guesses a sensible one. */
-export function resolveChart(spec: ChartSpec | null, result: QueryResult): ChartSpec {
-  const names = result.columns.map((c) => c.name);
-  const numeric = names.filter((n) => result.rows.some((r) => typeof r[n] === "number"));
-  const text = names.filter((n) => !numeric.includes(n));
-  if (result.rows.length < 2 || result.rows.length > 500) return { type: "none", x: null, y: [] };
-
-  if (spec && spec.type !== "none" && spec.x && names.includes(spec.x)) {
-    const y = spec.y.filter((n) => numeric.includes(n) && n !== spec.x);
-    if (y.length) {
-      if (spec.type === "pie" && (result.rows.length > 8 || y.length > 1)) return { type: "bar", x: spec.x, y };
-      return { type: spec.type, x: spec.x, y };
-    }
-  }
-  if (spec?.type === "none") return spec;
-  if (text.length >= 1 && numeric.length >= 1 && result.rows.length <= 50) {
-    return { type: "bar", x: text[0], y: numeric.slice(0, 3) };
-  }
-  return { type: "none", x: null, y: [] };
-}
 
 /** The chart for an answer or report, with a 2D / 3D switch. 2D is the default because it reads most exactly. */
 export function ResultChart({ spec, result }: { spec: ChartSpec; result: QueryResult }) {
@@ -108,12 +87,12 @@ function FlatChart({ spec, result }: { spec: ChartSpec; result: QueryResult }) {
       <ResponsiveContainer width="100%" height="100%">
         {spec.type === "pie" ? (
           <PieChart>
-            <Pie data={data} dataKey={spec.y[0]} nameKey={x} outerRadius={110} label>
+            <Pie data={data} dataKey={spec.y[0]} nameKey={x} outerRadius="58%" label={({ percent }) => share(percent ?? 0, 1)}>
               {data.map((_, i) => (
                 <PieCell key={i} fill={COLORS[i % COLORS.length]} />
               ))}
             </Pie>
-            <Tooltip />
+            <Tooltip formatter={(v) => (typeof v === "number" ? v.toLocaleString() : v)} />
             <Legend />
           </PieChart>
         ) : spec.type === "line" ? (

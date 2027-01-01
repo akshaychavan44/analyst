@@ -12,7 +12,8 @@ import { AppHeader } from "./AppHeader";
 import { Notice, PageHeader, Stat } from "./ui";
 import { DataTable } from "./DataTable";
 import { parseEmails, ReportSettingsForm, type ReportSettings } from "./ReportSettingsForm";
-import { ResultChart, resolveChart } from "./ResultChart";
+import { ResultChart } from "./ResultChart";
+import { resolveChart } from "@/lib/charts/resolve";
 
 interface DashboardData {
   reports: Report[];
