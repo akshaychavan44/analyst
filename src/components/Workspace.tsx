@@ -255,6 +255,15 @@ export function Workspace({ email }: { email: string | null }) {
     }
   }
 
+  /** "Use this as a demo": loads the sample workbook that ships with the app, the same way as a file the person picks. */
+  async function addDemo() {
+    await addTables(async () => {
+      const res = await fetch("/demo/AskSheet_Demo.xlsx").catch(() => null);
+      if (!res?.ok) throw new Error("The demo file could not be opened. Check your internet, reload the page and try again.");
+      return loadFile(new File([await res.blob()], "AskSheet_Demo.xlsx"), taken.current);
+    }, "Opening the demo file…");
+  }
+
   async function togglePreview(name: string) {
     if (preview?.table === name) return setPreview(null);
     const result = await runQuery(`SELECT * FROM ${quoteIdent(name)} LIMIT 100`);
@@ -516,6 +525,14 @@ export function Workspace({ email }: { email: string | null }) {
                 <span className="block font-medium text-sm">Upload Excel or CSV</span>
                 <span className="block text-xs text-zinc-500 mt-0.5">Tap to choose, or drop files here</span>
               </button>
+            )}
+            {!ready && !restoring && (
+              <p className="text-center text-xs text-zinc-500">
+                No file handy?{" "}
+                <button onClick={addDemo} disabled={!!busy} className="py-1 font-medium text-indigo-700 underline disabled:opacity-50">
+                  Use this as a demo
+                </button>
+              </p>
             )}
             {restoring && (
               <p className="flex items-center gap-2 text-sm text-zinc-500">
