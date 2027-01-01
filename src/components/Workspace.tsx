@@ -30,7 +30,8 @@ import { ResultChart } from "./ResultChart";
 import { chartNote, needsMoreRows, resolveChart, wantedChart, withoutChartClaims } from "@/lib/charts/resolve";
 import { downloadExcel } from "@/lib/data/export";
 import { downloadCleanExcel } from "@/lib/data/clean-export";
-import { sourceIssues, toConfirm } from "@/lib/data/quality";
+import { confirmCount } from "@/lib/data/confirm";
+import { sourceIssues } from "@/lib/data/quality";
 import { checkTable, cleanAgain, dropTable, loadFile, loadGoogleSheet, needsCleaning } from "@/lib/data/load";
 import { quoteIdent, runLimitedQuery, runQuery } from "@/lib/data/duckdb";
 import { forgetTable, loadAnswers, rememberTable, restoreTables, saveAnswers } from "@/lib/data/session";
@@ -41,6 +42,7 @@ import type { NumberCheck } from "@/lib/ask-core";
 import type { ChartSpec, QueryResult, TableInfo } from "@/lib/data/types";
 import { AppHeader } from "./AppHeader";
 import { SaveReportPanel } from "./SaveReportPanel";
+import { ProblemCards } from "./ProblemCards";
 import { QualityPanel } from "./QualityPanel";
 import { FormatPicker, type ReportFormat } from "./FormatPicker";
 import { CombinePanel } from "./CombinePanel";
@@ -95,6 +97,32 @@ function cleaningNotes(t: TableInfo): string[] {
   ].filter(Boolean) as string[];
 }
 
+/** The tables under the file they came from, so the file's own name shows, with its sheets below it. */
+function byFile(tables: TableInfo[]) {
+  const files = new Map<string, { key: string; name: string; link: boolean; sheets: boolean; tables: { t: TableInfo; title: string }[] }>();
+  for (const t of tables) {
+    const [file, ...sheet] = t.source.split(" › ");
+    const [key, name] = t.sheetUrl
+      ? [t.sheetUrl, "Google Sheet"]
+      : t.recordsListId
+        ? ["records", "From Records"]
+        : /^(Answer|Appended|Lookup): /.test(t.source)
+          ? ["made", "Made in AskSheet"]
+          : [`file:${file}`, file];
+    const group = files.get(key) ?? { key, name, link: Boolean(t.sheetUrl), sheets: key.startsWith("file:"), tables: [] };
+    group.tables.push({ t, title: group.sheets && sheet.length ? sheet.join(" › ") : t.name });
+    files.set(key, group);
+  }
+  for (const f of files.values()) {
+    // One sheet, or the same file added twice: the table names tell them apart.
+    const titles = f.tables.map((x) => x.title);
+    if (titles.length === 1 || new Set(titles).size < titles.length) f.tables.forEach((x) => (x.title = x.t.name));
+  }
+  return [...files.values()];
+}
+
+const firstRows = (name: string) => runQuery(`SELECT * FROM ${quoteIdent(name)} LIMIT 100`);
+
 /** "Cleaned for you: 5 duplicate rows removed, 57 spellings made the same. 1 thing to confirm." */
 function cleanSummary(files: TableInfo[]): string {
   const sum = (pick: (t: TableInfo) => number | undefined) => files.reduce((n, t) => n + (pick(t) ?? 0), 0);
@@ -106,8 +134,8 @@ function cleanSummary(files: TableInfo[]): string {
     [sum((t) => t.cleaning.numbersFixed + t.cleaning.datesFixed) + fixed(["phone_format"]), "number or date tidied", "numbers and dates tidied"],
   ];
   const done = parts.filter(([n]) => n > 0).map(([n, one, many]) => `${n.toLocaleString()} ${n === 1 ? one : many}`);
-  const left = sum((t) => toConfirm(t.quality).length);
-  const ask = left ? ` ${left} thing${left > 1 ? "s" : ""} to confirm: press the orange shield.` : "";
+  const left = sum(confirmCount);
+  const ask = left ? ` ${left} thing${left > 1 ? "s" : ""} to confirm: press the orange “to confirm” above.` : "";
   return `${done.length ? `Cleaned for you: ${done.join(", ")}.` : "Your data is clean. Nothing needed fixing."}${ask}`;
 }
 
@@ -119,6 +147,8 @@ export function Workspace({ email }: { email: string | null }) {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [sheetUrl, setSheetUrl] = useState("");
   const [preview, setPreview] = useState<{ table: string; result: QueryResult } | null>(null);
+  /** Whether a preview shows the data too, when the table has something to confirm. */
+  const [allRows, setAllRows] = useState(false);
   const [checkOpen, setCheckOpen] = useState<string | null>(null);
   const [formatsOpen, setFormatsOpen] = useState(false);
   const [combineOpen, setCombineOpen] = useState(false);
@@ -214,6 +244,21 @@ export function Workspace({ email }: { email: string | null }) {
     }
   }
 
+  /** Keeps a table that was changed after it was added, on this device and in the cloud. */
+  async function saveChanged(t: TableInfo) {
+    show((prev) => prev.map((p) => (p.name === t.name ? t : p)));
+    await rememberTable(t);
+    // The cloud keeps one copy per table, so the old copy goes and the new one is saved.
+    void forgetCloud(t.name);
+    void pushCloud(t.name);
+  }
+
+  /** After the person answers a "to confirm" problem: saves it, and refreshes the preview if it is open. */
+  async function onConfirmed(t: TableInfo) {
+    await saveChanged(t);
+    if (preview?.table === t.name) setPreview({ table: t.name, result: await firstRows(t.name) });
+  }
+
   /** Cleans files added before problems were fixed automatically, and saves the clean copies. */
   async function cleanOlder() {
     setBusy("Cleaning your files…");
@@ -221,12 +266,7 @@ export function Workspace({ email }: { email: string | null }) {
     setPreview(null);
     try {
       for (const t of shown.current.filter(needsCleaning)) {
-        const cleaned = await cleanAgain(t);
-        show((prev) => prev.map((p) => (p.name === t.name ? cleaned : p)));
-        await rememberTable(cleaned);
-        // The cloud keeps one copy per file, so the old copy goes and the clean one is saved.
-        void forgetCloud(t.name);
-        void pushCloud(t.name);
+        await saveChanged(await cleanAgain(t));
       }
     } catch (e) {
       setLoadError(e instanceof Error ? e.message : String(e));
@@ -314,8 +354,8 @@ export function Workspace({ email }: { email: string | null }) {
 
   async function togglePreview(name: string) {
     if (preview?.table === name) return setPreview(null);
-    const result = await runQuery(`SELECT * FROM ${quoteIdent(name)} LIMIT 100`);
-    setPreview({ table: name, result });
+    setAllRows(false);
+    setPreview({ table: name, result: await firstRows(name) });
   }
 
   async function toggleCheck(t: TableInfo) {
@@ -497,6 +537,8 @@ export function Workspace({ email }: { email: string | null }) {
   // Uploaded files and sheets, not records lists or tables made in the app.
   const files = tables.filter((t) => !t.recordsListId && !/^(Answer|Appended|Lookup): /.test(t.source));
   const older = tables.filter(needsCleaning);
+  const names = [...new Set(files.filter((t) => !t.sheetUrl).map((t) => t.source.split(" › ")[0]))];
+  const askHint = names.length === 1 && files.length === tables.length && names[0].length <= 28 ? `Ask about ${names[0]}…` : "Ask a question about your data…";
 
   return (
     <div className="flex-1 flex flex-col bg-canvas min-h-dvh">
@@ -718,77 +760,102 @@ export function Workspace({ email }: { email: string | null }) {
             )}
 
             {ready && (
-              <ul className="divide-y divide-zinc-100 -mt-1">
-                {tables.map((t) => {
-                  const notes = cleaningNotes(t);
-                  return (
-                    <li key={t.name} className="py-2">
-                      <div className="flex items-center gap-2 sm:gap-3">
-                        <span className="grid place-items-center size-8 sm:size-9 shrink-0 rounded-lg bg-emerald-50 text-emerald-600">
-                          {t.sheetUrl ? <Link2 className="size-4" /> : <FileSpreadsheet className="size-4" />}
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <div className="font-mono text-sm font-medium truncate">{t.name}</div>
-                          <div className="text-xs text-zinc-500 leading-snug">
-                            {t.rowCount.toLocaleString()} rows · {t.columns.length} columns
-                            {needsCleaning(t) ? (
-                              <span className="text-amber-700">
-                                {" "}· {t.quality!.issues.length} problem{t.quality!.issues.length > 1 ? "s" : ""} found
+              <div className="space-y-4">
+                {byFile(tables).map((file) => (
+                  <section key={file.key} aria-label={file.name}>
+                    <h3 className="flex items-start gap-2 rounded-xl bg-canvas px-3 py-2 text-sm">
+                      {file.link ? <Link2 className="mt-0.5 size-4 shrink-0 text-emerald-700" /> : <FileSpreadsheet className="mt-0.5 size-4 shrink-0 text-emerald-700" />}
+                      <span className="min-w-0 break-words font-semibold">{file.name}</span>
+                      {file.tables.length > 1 && <span className="ml-auto shrink-0 text-xs leading-5 text-zinc-500">{file.tables.length} {file.sheets ? "sheets" : "tables"}</span>}
+                    </h3>
+                    <ul className="divide-y divide-zinc-100">
+                      {file.tables.map(({ t, title }) => {
+                        const notes = cleaningNotes(t);
+                        return (
+                          <li key={t.name} className="py-2">
+                            <div className="flex items-center gap-2 sm:gap-3">
+                              <span className="grid place-items-center size-8 sm:size-9 shrink-0 rounded-lg bg-emerald-50 text-emerald-600">
+                                <Table2 className="size-4" />
                               </span>
-                            ) : (
-                              t.quality && <span className="text-emerald-700"> · clean</span>
+                              <div className="min-w-0 flex-1">
+                                <div className={`text-sm font-medium truncate ${title === t.name ? "font-mono" : ""}`} title={t.name}>{title}</div>
+                                <div className="text-xs text-zinc-500 leading-snug">
+                                  {t.rowCount.toLocaleString()} rows · {t.columns.length} columns
+                                  {needsCleaning(t) ? (
+                                    <span className="text-amber-700">
+                                      {" "}· {t.quality!.issues.length} problem{t.quality!.issues.length > 1 ? "s" : ""} found
+                                    </span>
+                                  ) : (
+                                    t.quality && <span className="text-emerald-700"> · clean</span>
+                                  )}
+                                  {!needsCleaning(t) && confirmCount(t) > 0 && (
+                                    <>
+                                      {" "}·{" "}
+                                      <button onClick={() => checkOpen !== t.name && toggleCheck(t)} className="font-medium text-amber-700 underline underline-offset-2 hover:text-amber-900">
+                                        {confirmCount(t)} to confirm
+                                      </button>
+                                    </>
+                                  )}
+                                </div>
+                              </div>
+                              <button
+                                onClick={() => toggleCheck(t)}
+                                title="Data check"
+                                data-tour="check"
+                                className={`grid place-items-center size-8 rounded-lg hover:bg-zinc-100 ${checkOpen === t.name ? "text-indigo-600" : needsCleaning(t) || confirmCount(t) ? "text-amber-600" : "text-zinc-500"}`}
+                              >
+                                <ShieldCheck className="size-4" />
+                              </button>
+                              <button
+                                onClick={() => togglePreview(t.name)}
+                                title="Preview"
+                                className={`grid place-items-center size-8 rounded-lg hover:bg-zinc-100 ${preview?.table === t.name ? "text-indigo-600" : "text-zinc-500"}`}
+                              >
+                                <Eye className="size-4" />
+                              </button>
+                              <button
+                                onClick={() => removeTable(t.name)}
+                                title={cloud.kind !== "off" && cloud.kind !== "ask" && !t.recordsListId ? "Remove from all your devices" : "Remove"}
+                                className="grid place-items-center size-8 rounded-lg text-zinc-400 hover:bg-red-50 hover:text-red-600"
+                              >
+                                <X className="size-4" />
+                              </button>
+                            </div>
+                            {checkOpen === t.name && t.quality && (
+                              <div className="mt-2">
+                                <QualityPanel table={t} report={t.quality} onChange={onConfirmed} />
+                              </div>
                             )}
-                            {!needsCleaning(t) && toConfirm(t.quality).length > 0 && (
-                              <span className="text-amber-700"> · {toConfirm(t.quality).length} to confirm</span>
+                            {preview?.table === t.name && (
+                              <div className="mt-2 space-y-2">
+                                {!needsCleaning(t) && confirmCount(t) > 0 && checkOpen !== t.name && <ProblemCards table={t} onChange={onConfirmed} />}
+                                {!needsCleaning(t) && confirmCount(t) > 0 && !allRows ? (
+                                  <button onClick={() => setAllRows(true)} className="text-xs font-medium text-indigo-700 hover:underline">
+                                    Show all rows of this table
+                                  </button>
+                                ) : (
+                                  <>
+                                    {notes.length > 0 && (
+                                      <ul className="flex flex-wrap gap-1.5">
+                                        {notes.map((n) => (
+                                          <li key={n} className="inline-flex items-center gap-1 rounded-full bg-emerald-50 text-emerald-800 text-[11px] px-2 py-0.5">
+                                            <CircleCheck className="size-3" /> {n}
+                                          </li>
+                                        ))}
+                                      </ul>
+                                    )}
+                                    <DataTable columns={preview.result.columns} rows={preview.result.rows} limit={100} />
+                                  </>
+                                )}
+                              </div>
                             )}
-                          </div>
-                        </div>
-                        <button
-                          onClick={() => toggleCheck(t)}
-                          title="Data check"
-                          data-tour="check"
-                          className={`grid place-items-center size-8 rounded-lg hover:bg-zinc-100 ${checkOpen === t.name ? "text-indigo-600" : needsCleaning(t) || toConfirm(t.quality).length ? "text-amber-600" : "text-zinc-500"}`}
-                        >
-                          <ShieldCheck className="size-4" />
-                        </button>
-                        <button
-                          onClick={() => togglePreview(t.name)}
-                          title="Preview"
-                          className={`grid place-items-center size-8 rounded-lg hover:bg-zinc-100 ${preview?.table === t.name ? "text-indigo-600" : "text-zinc-500"}`}
-                        >
-                          <Eye className="size-4" />
-                        </button>
-                        <button
-                          onClick={() => removeTable(t.name)}
-                          title={cloud.kind !== "off" && cloud.kind !== "ask" && !t.recordsListId ? "Remove from all your devices" : "Remove"}
-                          className="grid place-items-center size-8 rounded-lg text-zinc-400 hover:bg-red-50 hover:text-red-600"
-                        >
-                          <X className="size-4" />
-                        </button>
-                      </div>
-                      {checkOpen === t.name && t.quality && (
-                        <div className="mt-2">
-                          <QualityPanel table={t} report={t.quality} />
-                        </div>
-                      )}
-                      {preview?.table === t.name && (
-                        <div className="mt-2 space-y-2">
-                          {notes.length > 0 && (
-                            <ul className="flex flex-wrap gap-1.5">
-                              {notes.map((n) => (
-                                <li key={n} className="inline-flex items-center gap-1 rounded-full bg-emerald-50 text-emerald-800 text-[11px] px-2 py-0.5">
-                                  <CircleCheck className="size-3" /> {n}
-                                </li>
-                              ))}
-                            </ul>
-                          )}
-                          <DataTable columns={preview.result.columns} rows={preview.result.rows} limit={100} />
-                        </div>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </section>
+                ))}
+              </div>
             )}
             {older.length > 0 && !busy && (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
@@ -927,8 +994,8 @@ export function Workspace({ email }: { email: string | null }) {
             }}
             rows={1}
             disabled={!ready}
-            placeholder={ready ? "Ask a question about your data…" : restoring ? "Loading your data…" : "Add data above to start"}
-            className="flex-1 resize-none bg-transparent px-2 py-2 text-[15px] leading-6 max-h-32 focus:outline-none disabled:text-zinc-400"
+            placeholder={ready ? askHint : restoring ? "Loading your data…" : "Add data above to start"}
+            className="min-w-0 flex-1 resize-none bg-transparent px-2 py-2 text-[15px] leading-6 max-h-32 focus:outline-none disabled:text-zinc-400 placeholder:whitespace-nowrap placeholder:overflow-hidden placeholder:text-ellipsis"
           />
           <button
             disabled={!ready || asking || !question.trim()}

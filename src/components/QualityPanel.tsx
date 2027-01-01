@@ -6,6 +6,8 @@ import { downloadCleanExcel } from "@/lib/data/clean-export";
 import { KIND_LABEL, isNote, sourceIssues, toConfirm, type QualityIssue, type QualityReport } from "@/lib/data/quality";
 import { downloadQualityExcel } from "@/lib/data/quality-export";
 import type { TableInfo } from "@/lib/data/types";
+import { confirmCount } from "@/lib/data/confirm";
+import { ProblemCards } from "./ProblemCards";
 import { SendIssuesPanel } from "./SendIssuesPanel";
 
 const BADGE = {
@@ -16,10 +18,9 @@ const BADGE = {
 const PRIORITY = { high: "Fix first", medium: "Check", low: "Have a look" } as const;
 
 /** The data check for one table: what was fixed automatically, what needs an answer, and notes, with Excel downloads. */
-export function QualityPanel({ table, report }: { table: TableInfo; report: QualityReport }) {
+export function QualityPanel({ table, report, onChange }: { table: TableInfo; report: QualityReport; onChange: (t: TableInfo) => Promise<void> }) {
   const [busy, setBusy] = useState(false);
   const [sending, setSending] = useState(false);
-  const [notesOpen, setNotesOpen] = useState(false);
   const fixed = report.fixed ?? [];
   const confirm = toConfirm(report);
   const notes = report.issues.filter(isNote);
@@ -47,7 +48,7 @@ export function QualityPanel({ table, report }: { table: TableInfo; report: Qual
           <p className="text-xs text-zinc-600 mt-0.5">
             {[
               fixes > 0 && `${fixes.toLocaleString()} thing${fixes > 1 ? "s" : ""} fixed for you`,
-              confirm.length > 0 ? `${confirm.length} to confirm` : "nothing left to fix",
+              confirm.length > 0 ? `${confirmCount(table)} to confirm` : "nothing left to fix",
             ]
               .filter(Boolean)
               .join(" · ")}
@@ -74,6 +75,12 @@ export function QualityPanel({ table, report }: { table: TableInfo; report: Qual
 
       {sending && <SendIssuesPanel table={table} report={report} onClose={() => setSending(false)} />}
 
+      {confirm.length > 0 && (
+        <section className="space-y-1.5">
+          <h5 className="text-xs font-medium text-amber-800">Please confirm: only you can know the right answer</h5>
+          <ProblemCards table={table} onChange={onChange} />
+        </section>
+      )}
       <div>
         <div className="flex justify-between text-[11px] text-zinc-500 mb-1">
           <span>Rows with nothing to confirm</span>
@@ -84,17 +91,10 @@ export function QualityPanel({ table, report }: { table: TableInfo; report: Qual
         </div>
       </div>
 
-      {confirm.length > 0 && (
-        <section className="space-y-1.5">
-          <h5 className="text-xs font-medium text-amber-800">Please confirm: only you can know the right answer</h5>
-          <IssueList issues={confirm} fileRows={report.fileRowNumbers} />
-        </section>
-      )}
       {fixed.length > 0 && (
-        <section className="space-y-1.5">
-          <h5 className="text-xs font-medium text-emerald-800">Fixed for you</h5>
+        <Fold key={confirm.length ? "closed" : "open"} title={`Fixed for you (${fixes.toLocaleString()})`} startOpen={confirm.length === 0}>
           <IssueList issues={fixed} fileRows={report.fileRowNumbers} fixed />
-        </section>
+        </Fold>
       )}
       {!fixed.length && !confirm.length && (
         <p className="flex items-center gap-1.5 text-sm text-emerald-700">
@@ -102,13 +102,9 @@ export function QualityPanel({ table, report }: { table: TableInfo; report: Qual
         </p>
       )}
       {notes.length > 0 && (
-        <section className="space-y-1.5">
-          <button onClick={() => setNotesOpen((o) => !o)} className="flex items-center gap-1 text-left text-xs font-medium text-zinc-600 hover:text-black">
-            {notesOpen ? <ChevronDown className="size-3.5 shrink-0" /> : <ChevronRight className="size-3.5 shrink-0" />}
-            Left as they are: blanks and unusual values ({notes.length})
-          </button>
-          {notesOpen && <IssueList issues={notes} fileRows={report.fileRowNumbers} />}
-        </section>
+        <Fold title={`Left as they are: blanks and unusual values (${notes.length})`}>
+          <IssueList issues={notes} fileRows={report.fileRowNumbers} />
+        </Fold>
       )}
       {!report.fileRowNumbers && (
         <p className="text-[11px] text-zinc-500">Row numbers count from the first data row as row 2. Re-upload the file for exact file row numbers.</p>
@@ -117,11 +113,24 @@ export function QualityPanel({ table, report }: { table: TableInfo; report: Qual
   );
 }
 
+/** A heading that opens and closes the part under it. */
+function Fold({ title, startOpen = false, children }: { title: string; startOpen?: boolean; children: React.ReactNode }) {
+  const [open, setOpen] = useState(startOpen);
+  return (
+    <section className="space-y-1.5">
+      <button onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex items-center gap-1 text-left text-xs font-medium text-zinc-600 hover:text-black">
+        {open ? <ChevronDown className="size-3.5 shrink-0" /> : <ChevronRight className="size-3.5 shrink-0" />} {title}
+      </button>
+      {open && children}
+    </section>
+  );
+}
+
 function IssueList({ issues, fileRows, fixed = false }: { issues: QualityIssue[]; fileRows: boolean; fixed?: boolean }) {
   return (
     <ul className="space-y-1.5">
-      {issues.map((issue) => (
-        <IssueItem key={`${issue.kind}-${issue.column}`} issue={issue} fileRows={fileRows} fixed={fixed} />
+      {issues.map((issue, n) => (
+        <IssueItem key={`${issue.kind}-${issue.column}-${n}`} issue={issue} fileRows={fileRows} fixed={fixed} />
       ))}
     </ul>
   );

@@ -1,6 +1,7 @@
 "use client";
 
 import Papa from "papaparse";
+import { heading } from "./confirm";
 import { toConfirm } from "./quality";
 import { tableCsv } from "./session";
 import type { TableInfo } from "./types";
@@ -47,9 +48,7 @@ export async function downloadCleanExcel(tables: TableInfo[]): Promise<void> {
     sheets.set(t.name, name);
     const ws = wb.addWorksheet(name, { views: [{ state: "frozen", ySplit: 1 }] });
     const grid = Papa.parse<string[]>((await tableCsv(t.name)).trimEnd()).data;
-    // The headings as they were in the file ("Order ID"), not the short names used for questions (order_id).
-    const heading = new Map(t.cleaning.renamedColumns.filter((r) => r.from !== "(blank)").map((r) => [r.to, r.from]));
-    const head = ws.addRow(t.columns.map((c) => heading.get(c.name) ?? c.name));
+    const head = ws.addRow(t.columns.map((c) => heading(t, c.name)));
     head.font = bold;
     head.eachCell((cell) => (cell.fill = fill));
     for (const row of grid.slice(1)) ws.addRow(t.columns.map((c, i) => excelValue(row[i] ?? "", c.type)));
