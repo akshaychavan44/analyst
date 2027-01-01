@@ -1,7 +1,10 @@
+import { isIdColumn, isPhoneColumn } from "@/lib/data/quality";
 import type { Cell, ColumnInfo } from "@/lib/data/types";
 
-function format(v: Cell): string {
+function format(v: Cell, column: string): string {
   if (v === null) return "";
+  // 9000000001, not 9,000,000,001: phone numbers and IDs are codes, not amounts.
+  if (isPhoneColumn(column) || isIdColumn(column)) return String(v);
   if (typeof v === "number") return Number.isInteger(v) ? v.toLocaleString() : v.toLocaleString(undefined, { maximumFractionDigits: 2 });
   return String(v);
 }
@@ -36,7 +39,7 @@ export function DataTable({
                   key={c.name}
                   className={`px-3 py-1.5 whitespace-nowrap border-b border-zinc-100 ${typeof r[c.name] === "number" ? "text-right tabular-nums" : ""}`}
                 >
-                  {format(r[c.name])}
+                  {format(r[c.name], c.name)}
                 </td>
               ))}
             </tr>

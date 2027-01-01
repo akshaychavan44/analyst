@@ -1,6 +1,6 @@
 "use client";
 
-import { KIND_LABEL, type QualityReport } from "./quality";
+import { KIND_LABEL, isNote, type QualityReport } from "./quality";
 import type { TableInfo } from "./types";
 
 const SEVERITY_TEXT = { high: "High", medium: "Medium", low: "Low" } as const;
@@ -19,7 +19,7 @@ export async function downloadQualityExcel(table: TableInfo, report: QualityRepo
   sum.addRow(["Source", table.source]);
   sum.addRow(["Checked on", new Date(report.checkedAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })]);
   sum.addRow(["Rows checked", report.rowsChecked]);
-  sum.addRow(["Rows with a problem", report.affectedRows]);
+  sum.addRow(["Rows to confirm", report.affectedRows]);
   sum.addRow(["Clean rows", `${report.score}%`]);
   const c = table.cleaning;
   sum.addRow([
@@ -39,28 +39,30 @@ export async function downloadQualityExcel(table: TableInfo, report: QualityRepo
   const head = sum.addRow(["Problem", "Column", "Rows", "Priority", "What to do"]);
   head.font = { bold: true };
   head.eachCell((cell) => (cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF4F4F5" } }));
-  if (!report.issues.length) sum.addRow(["No problems found", "", 0, "", "The data looks clean."]);
-  for (const i of report.issues) {
-    const row = sum.addRow([i.title, i.column ?? "(whole row)", i.count, SEVERITY_TEXT[i.severity], i.advice]);
-    row.getCell(4).fill = { type: "pattern", pattern: "solid", fgColor: { argb: SEVERITY_FILL[i.severity] } };
+  if (!report.issues.length && !report.fixed?.length) sum.addRow(["No problems found", "", 0, "", "The data looks clean."]);
+  const fixed = new Set(report.fixed ?? []);
+  const all = [...report.issues, ...fixed];
+  for (const i of all) {
+    const row = sum.addRow([i.title, i.column ?? "(whole row)", i.count, fixed.has(i) ? "Fixed" : isNote(i) ? "Note" : SEVERITY_TEXT[i.severity], i.advice]);
+    row.getCell(4).fill = { type: "pattern", pattern: "solid", fgColor: { argb: fixed.has(i) ? "FFD1FAE5" : SEVERITY_FILL[i.severity] } };
     row.alignment = { wrapText: true, vertical: "top" };
   }
 
   const cols = table.columns.map((col) => col.name);
   const rowsWs = wb.addWorksheet("Affected rows");
-  const header = ["Problem", "Column", report.fileRowNumbers ? "Row in file" : "Row", "Value", "Note", ...cols];
-  rowsWs.columns = header.map((h, idx) => ({ width: idx === 0 ? 26 : idx === 4 ? 30 : Math.max(12, h.length + 2) }));
+  const header = ["Problem", "Column", report.fileRowNumbers ? "Row in file" : "Row", "Value", "Fixed to", "Note", ...cols];
+  rowsWs.columns = header.map((h, idx) => ({ width: idx === 0 ? 26 : idx === 5 ? 30 : Math.max(12, h.length + 2) }));
   const h = rowsWs.addRow(header);
   h.font = { bold: true };
   rowsWs.views = [{ state: "frozen", ySplit: 1 }];
-  for (const i of report.issues) {
+  for (const i of all) {
     for (const r of i.rows) {
-      const row = rowsWs.addRow([KIND_LABEL[i.kind], i.column ?? "", r.row, r.value, r.note ?? "", ...cols.map((name) => r.record[name] ?? null)]);
+      const row = rowsWs.addRow([KIND_LABEL[i.kind], i.column ?? "", r.row, r.value, r.now ?? "", r.note ?? "", ...cols.map((name) => r.record[name] ?? null)]);
       const at = cols.indexOf(i.column ?? "");
-      if (at >= 0) row.getCell(6 + at).fill = { type: "pattern", pattern: "solid", fgColor: { argb: SEVERITY_FILL[i.severity] } };
+      if (at >= 0) row.getCell(7 + at).fill = { type: "pattern", pattern: "solid", fgColor: { argb: SEVERITY_FILL[i.severity] } };
     }
     if (i.rows.length > 0 && i.count > i.rows.length) {
-      rowsWs.addRow([KIND_LABEL[i.kind], i.column ?? "", "", "", `…and ${i.count - i.rows.length} more rows like these`]).font = { italic: true };
+      rowsWs.addRow([KIND_LABEL[i.kind], i.column ?? "", "", "", "", `…and ${i.count - i.rows.length} more rows like these`]).font = { italic: true };
     }
   }
 

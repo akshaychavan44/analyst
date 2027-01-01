@@ -133,8 +133,12 @@ export function cleanGrid(grid: Cell[][]): {
           if (t !== "") report.blanksStandardized++;
           return null;
         }
-        const core = t.replace(/[₹$€£\s]/g, "").replace(/^\((.*)\)$/, "$1");
-        if (/[,₹$€£()]/.test(t) && NUMBER_RE.test(core)) {
+        const core = t
+          .replace(/^(rs\.?|inr)\s*(?=[\d(-])/i, "")
+          .replace(/\/-$/, "")
+          .replace(/[₹$€£\s]/g, "")
+          .replace(/^\((.*)\)$/, "$1");
+        if (/[,₹$€£()]|^(rs|inr)|\/-$/i.test(t) && NUMBER_RE.test(core)) {
           const negative = t.startsWith("(") && t.endsWith(")");
           const num = Number(core.replace(/,/g, ""));
           if (!Number.isNaN(num)) {
@@ -253,11 +257,28 @@ export function cleanGrid(grid: Cell[][]): {
 }
 
 /**
+ * What two spellings of the same name have in common: capitals, spaces, dashes and dots are ignored
+ * between letters ("Bank-Transfer", "bank transfer"), but "A+" and "A-" or "1-2" and "12" stay different.
+ */
+export function spellingKey(v: string): string {
+  return v
+    .toLowerCase()
+    .trim()
+    .replace(/\.(?=\s|$)/g, "")
+    .replace(/(?<=[\p{L}\p{M}])[\s_.-]+(?=\p{L})/gu, "")
+    .replace(/[\s_]+/g, " ");
+}
+
+/**
  * In category-like text columns (region, status, branch…), makes values that differ only in
- * capital letters or spaces the same, using the spelling most rows have ("west", "WEST" → "West").
+ * capital letters, spaces or dashes the same, using the spelling most rows have ("west", "WEST" → "West").
  * Without this, reports count them as separate groups. Changes rows in place; returns how many cells changed.
  */
-export function unifySpellings(columns: string[], rows: Cell[][]): { changed: number; examples: string[] } {
+export function unifySpellings(
+  columns: string[],
+  rows: Cell[][],
+  onChange?: (row: number, column: number, from: string, to: string) => void,
+): { changed: number; examples: string[] } {
   let changed = 0;
   const examples: string[] = [];
   columns.forEach((col, ci) => {
@@ -273,7 +294,7 @@ export function unifySpellings(columns: string[], rows: Cell[][]): { changed: nu
     if (texts.length < 5 || texts.length / filled < 0.8) return;
     const forms = new Map<string, Map<string, number>>();
     for (const t of texts) {
-      const key = t.toLowerCase().replace(/\s+/g, " ").trim();
+      const key = spellingKey(t);
       const f = forms.get(key) ?? new Map<string, number>();
       f.set(t, (f.get(t) ?? 0) + 1);
       forms.set(key, f);
@@ -295,15 +316,16 @@ export function unifySpellings(columns: string[], rows: Cell[][]): { changed: nu
       }
     }
     if (pick.size === 0) return;
-    for (const r of rows) {
+    rows.forEach((r, ri) => {
       const v = r[ci];
-      if (typeof v !== "string") continue;
-      const main = pick.get(v.toLowerCase().replace(/\s+/g, " ").trim());
+      if (typeof v !== "string") return;
+      const main = pick.get(spellingKey(v));
       if (main !== undefined && main !== v) {
         r[ci] = main;
         changed++;
+        onChange?.(ri, ci, v, main);
       }
-    }
+    });
   });
   return { changed, examples };
 }

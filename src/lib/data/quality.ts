@@ -1,7 +1,8 @@
+import { spellingKey } from "./clean";
 import type { Cell } from "./types";
 
 /**
- * Data check (discrepancy report): finds problems in a table after cleaning,
+ * Data check (discrepancy report): finds what is left in a table after cleaning (autofix.ts),
  * says how many rows each problem touches and which rows they are, so they
  * can be fixed at the source. Pure code, runs in the browser, no AI.
  */
@@ -14,6 +15,7 @@ export type IssueKind =
   | "invalid_date"
   | "invalid_email"
   | "invalid_phone"
+  | "phone_format"
   | "outlier"
   | "category_mismatch";
 
@@ -23,6 +25,8 @@ export interface IssueRow {
   /** Row number in the original file (as seen in Excel). */
   row: number;
   value: string;
+  /** What the value became, for problems fixed automatically. */
+  now?: string;
   note?: string;
   record: Record<string, Cell>;
 }
@@ -34,7 +38,7 @@ export interface QualityIssue {
   title: string;
   advice: string;
   count: number;
-  /** Affected rows (the first MAX_ROWS of them). */
+  /** Affected rows (the first 300 of them, 100 for notes). */
   rows: IssueRow[];
 }
 
@@ -42,11 +46,14 @@ export interface QualityReport {
   checkedAt: string;
   rowsChecked: number;
   columnsChecked: number;
-  /** Rows with at least one problem still in the data (removed duplicates not counted). */
+  /** Rows with at least one problem still in the data (blanks and unusual values are only notes, so not counted). */
   affectedRows: number;
   /** Share of rows with no problems, 0–100. */
   score: number;
+  /** What is still in the data: problems to confirm, and notes (see isNote). */
   issues: QualityIssue[];
+  /** What was fixed automatically, with the old values. Missing on tables added before automatic fixing. */
+  fixed?: QualityIssue[];
   /** False when row numbers are positions in the data, not the original file. */
   fileRowNumbers: boolean;
 }
@@ -59,21 +66,41 @@ export const KIND_LABEL: Record<IssueKind, string> = {
   invalid_date: "Wrong date",
   invalid_email: "Wrong email",
   invalid_phone: "Wrong phone number",
+  phone_format: "Phone number format",
   outlier: "Unusual value",
   category_mismatch: "Same name, different spelling",
 };
 
+/** Blanks and unusual values may well be right, and only a person can know: worth knowing, not a problem. */
+export const isNote = (i: Pick<QualityIssue, "kind">) => i.kind === "missing" || i.kind === "outlier";
+
+/** Problems that need a person's answer. */
+export const toConfirm = (r: QualityReport | undefined) => (r?.issues ?? []).filter((i) => !isNote(i));
+
+/** Everything wrong in the file itself, also what AskSheet fixed in its own copy: for the team to correct at the source. */
+export function sourceIssues(r: QualityReport): QualityIssue[] {
+  const fixed = (r.fixed ?? [])
+    .filter((f) => f.kind !== "phone_format" && !r.issues.some((i) => i.kind === f.kind && i.column === f.column))
+    .map((f) => ({
+      ...f,
+      title: `${KIND_LABEL[f.kind]}${f.column ? ` in “${f.column}”` : ""}`,
+      advice: "AskSheet corrected its own copy. Please correct these rows in your file too.",
+    }));
+  return [...r.issues, ...fixed];
+}
+
 const MAX_ROWS = 300;
+const MAX_NOTE_ROWS = 100; // keeps the details saved with each table small
 const NUM_RE = /^-?\d+(\.\d+)?$/;
-const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})(?:[ T]\d{2}:\d{2}(?::\d{2})?)?$/;
-const LOOSE_DATE_RE = /^\d{1,4}[/.-]\d{1,2}[/.-]\d{1,4}$/;
+export const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})(?:[ T]\d{2}:\d{2}(?::\d{2})?)?$/;
+export const LOOSE_DATE_RE = /^\d{1,4}[/.-]\d{1,2}[/.-]\d{1,4}$/;
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i;
 
-const isIdColumn = (c: string) =>
+export const isIdColumn = (c: string) =>
   /(^|_)(id|code|no|num|number|invoice|order_no|emp_id|employee_id|customer_id|pan|gstin|aadhaar|account)$/.test(c) ||
   /^(id|sr_no|s_no|serial_no)$/.test(c);
-const isEmailColumn = (c: string) => /(^|_)(e_?mail|mail_id)(_|$)/.test(c);
-const isPhoneColumn = (c: string) => /(^|_)(phone|mobile|mob|contact_no|contact_number|whatsapp|cell)(_|$)/.test(c);
+export const isEmailColumn = (c: string) => /(^|_)(e_?mail|mail_id)(_|$)/.test(c);
+export const isPhoneColumn = (c: string) => /(^|_)(phone|mobile|mob|contact_no|contact_number|whatsapp|cell)(_|$)/.test(c);
 const isSerialColumn = (c: string) => /^(sr_no|s_no|serial_no|sl_no|row_no|no|id)$/.test(c);
 
 function show(v: Cell): string {
@@ -81,7 +108,7 @@ function show(v: Cell): string {
   return String(v);
 }
 
-function validIsoDate(v: string): boolean {
+export function validIsoDate(v: string): boolean {
   const m = v.match(ISO_DATE_RE);
   if (!m) return false;
   const y = Number(m[1]);
@@ -92,7 +119,24 @@ function validIsoDate(v: string): boolean {
   return d <= days;
 }
 
-const isNum = (v: Cell) => typeof v === "number" || (typeof v === "string" && NUM_RE.test(v));
+export const isValidEmail = (v: Cell) =>
+  String(v).split(/[,;/]/).every((p) => EMAIL_RE.test(p.trim()));
+
+/** A phone number's digits as a 10-digit Indian number, or null when it isn't one. */
+export function indianPhone(v: string): string | null {
+  const d = v.replace(/\.0+$/, "").replace(/\D/g, "");
+  if (d.length === 10) return d;
+  if (d.length === 12 && d.startsWith("91")) return d.slice(2);
+  if (d.length === 11 && d.startsWith("0")) return d.slice(1);
+  return null;
+}
+/** One number, or several like "98… / 99…". Numbers from other countries count when written with a +. */
+export const isValidPhone = (v: Cell) =>
+  String(v)
+    .split(/[,;/]/)
+    .every((p) => indianPhone(p) !== null || (/^\s*\+(?!91)/.test(p) && /^\d{8,15}$/.test(p.replace(/\D/g, ""))));
+
+export const isNum = (v: Cell) => typeof v === "number" || (typeof v === "string" && NUM_RE.test(v));
 
 function quantile(sorted: number[], q: number): number {
   const pos = (sorted.length - 1) * q;
@@ -118,11 +162,11 @@ export function checkQuality(
 
   function add(issue: Omit<QualityIssue, "rows" | "count">, hits: { i: number; value: Cell; note?: string }[]) {
     if (!hits.length) return;
-    hits.forEach((h) => affected.add(h.i));
+    if (!isNote(issue)) hits.forEach((h) => affected.add(h.i));
     issues.push({
       ...issue,
       count: hits.length,
-      rows: hits.slice(0, MAX_ROWS).map((h) => ({ row: rowNo(h.i), value: show(h.value), note: h.note, record: record(rows[h.i]) })),
+      rows: hits.slice(0, isNote(issue) ? MAX_NOTE_ROWS : MAX_ROWS).map((h) => ({ row: rowNo(h.i), value: show(h.value), note: h.note, record: record(rows[h.i]) })),
     });
   }
 
@@ -183,7 +227,7 @@ export function checkQuality(
     const dateShare = dateLike.length / filled.length;
     const looseDates = filled.filter((x) => typeof x.v === "string" && (ISO_DATE_RE.test(x.v) || LOOSE_DATE_RE.test(x.v))).length / filled.length;
 
-    if (numShare >= 0.8 && numShare < 1 && !isPhoneColumn(col)) {
+    if (numShare >= 0.8 && numShare < 1 && !isPhoneColumn(col) && !isIdColumn(col)) {
       add(
         {
           kind: "invalid_number",
@@ -214,7 +258,7 @@ export function checkQuality(
     if (isEmailColumn(col)) {
       add(
         { kind: "invalid_email", severity: "medium", column: col, title: `“${col}” has email addresses in the wrong format`, advice: "Correct these addresses so reports and messages reach the right person." },
-        filled.filter((x) => !EMAIL_RE.test(String(x.v).trim())).map((x) => ({ i: x.i, value: x.v, note: "Not a valid email" })),
+        filled.filter((x) => !isValidEmail(x.v)).map((x) => ({ i: x.i, value: x.v, note: "Not a valid email" })),
       );
     }
     if (isPhoneColumn(col)) {
@@ -227,9 +271,8 @@ export function checkQuality(
           advice: "Indian mobile numbers have 10 digits (12 with 91 in front).",
         },
         filled
-          .map((x) => ({ ...x, digits: String(x.v).replace(/\.0+$/, "").replace(/\D/g, "") }))
-          .filter((x) => !(x.digits.length === 10 || (x.digits.length === 12 && x.digits.startsWith("91")) || (x.digits.length === 11 && x.digits.startsWith("0"))))
-          .map((x) => ({ i: x.i, value: x.v, note: `${x.digits.length} digits` })),
+          .filter((x) => !isValidPhone(x.v))
+          .map((x) => ({ i: x.i, value: x.v, note: `${String(x.v).replace(/\.0+$/, "").replace(/\D/g, "").length} digits` })),
       );
     }
 
@@ -254,7 +297,7 @@ export function checkQuality(
             severity: "high",
             column: col,
             title: `Same “${col}” used on more than one row`,
-            advice: "Each value here should appear once. Check if these are double entries or typing mistakes.",
+            advice: "These rows share it but their other details differ, so all were kept. Check which one is right, or correct the typing mistake.",
           },
           hits,
         );
@@ -292,7 +335,7 @@ export function checkQuality(
       const spellings = new Map<string, Map<string, number[]>>();
       for (const x of texts) {
         const raw = x.v as string;
-        const key = raw.toLowerCase().replace(/[^a-z0-9]+/g, "");
+        const key = spellingKey(raw);
         if (!key) continue;
         const forms = spellings.get(key) ?? new Map<string, number[]>();
         forms.set(raw, [...(forms.get(raw) ?? []), x.i]);
@@ -328,7 +371,7 @@ export function checkQuality(
     rowsChecked: n,
     columnsChecked: columns.length,
     affectedRows: affected.size,
-    score: n ? Math.round(((n - affected.size) / n) * 100) : 100,
+    score: n ? Math.floor(((n - affected.size) / n) * 100) : 100,
     issues,
     fileRowNumbers,
   };

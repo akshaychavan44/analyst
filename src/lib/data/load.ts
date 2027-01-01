@@ -1,10 +1,12 @@
 "use client";
 
 import Papa from "papaparse";
-import { cleanGrid, toIdentifier, unifySpellings, uniqueName } from "./clean";
+import { cleanTable } from "./autofix";
+import { cleanGrid, toIdentifier, uniqueName } from "./clean";
 import { execute, getDb, quoteIdent, runQuery } from "./duckdb";
 import { checkQuality } from "./quality";
-import type { Cell, TableInfo } from "./types";
+import { tableCsv } from "./session";
+import type { Cell, ColumnInfo, TableInfo } from "./types";
 
 type Grid = Cell[][];
 
@@ -86,16 +88,14 @@ function parseCsv(text: string): Grid {
 }
 
 async function createTable(name: string, source: string, grid: Grid, taken: Set<string>): Promise<TableInfo | null> {
-  const { columns, rows, report, sourceRows, duplicates } = cleanGrid(grid);
+  const { columns, rows, report, quality } = cleanTable(grid);
   if (columns.length === 0) return null;
-  // Check the data as the file has it (so the team still hears about "west" vs "West")…
-  const quality = checkQuality(columns, rows, { sourceRows, duplicates });
-  // …then make those spellings the same so reports don't split one group into several.
-  const unified = unifySpellings(columns, rows);
-  report.spellingsUnified = unified.changed;
-  report.spellingExamples = unified.examples;
-
   const tableName = uniqueName(toIdentifier(name, "data"), taken);
+  return { name: tableName, source, rowCount: rows.length, columns: await writeTable(tableName, columns, rows), cleaning: report, quality };
+}
+
+/** Creates (or replaces) a table in the browser's database and returns its columns with their types. */
+async function writeTable(tableName: string, columns: string[], rows: Cell[][]): Promise<ColumnInfo[]> {
   const csv = Papa.unparse({ fields: columns, data: rows.map((r) => r.map((v) => (v === null ? "" : v))) });
   const db = await getDb();
   const fileName = `${tableName}_${Date.now()}.csv`;
@@ -105,13 +105,36 @@ async function createTable(name: string, source: string, grid: Grid, taken: Set<
   );
   await db.dropFile(fileName).catch(() => {}); // don't keep a second copy of the data in memory
   const desc = await runQuery(`DESCRIBE ${quoteIdent(tableName)}`);
+  return desc.rows.map((r) => ({ name: String(r.column_name), type: String(r.column_type) }));
+}
+
+/** An uploaded file or Google Sheet added before problems were fixed automatically, that still has some. */
+export const needsCleaning = (t: TableInfo) =>
+  !t.recordsListId &&
+  Boolean(t.sheetUrl || / › /.test(t.source) || /\.(csv|tsv|txt)$/i.test(t.source)) &&
+  Boolean(t.quality && !t.quality.fixed && t.quality.issues.length);
+
+/** Cleans such a table where it is, so the file doesn't have to be uploaded again. */
+export async function cleanAgain(t: TableInfo): Promise<TableInfo> {
+  const { columns, rows, report, quality } = cleanTable(parseCsv(await tableCsv(t.name)));
+  if (!columns.length) return t;
+  const earlier = (t.quality?.issues ?? []).filter((i) => i.kind === "duplicate_rows");
+  const add = (key: "duplicateRowsRemoved" | "numbersFixed" | "datesFixed" | "blanksStandardized") => t.cleaning[key] + report[key];
   return {
-    name: tableName,
-    source,
+    ...t,
     rowCount: rows.length,
-    columns: desc.rows.map((r) => ({ name: String(r.column_name), type: String(r.column_type) })),
-    cleaning: report,
-    quality,
+    columns: await writeTable(t.name, columns, rows),
+    cleaning: {
+      ...t.cleaning,
+      rowsOut: rows.length,
+      duplicateRowsRemoved: add("duplicateRowsRemoved"),
+      numbersFixed: add("numbersFixed"),
+      datesFixed: add("datesFixed"),
+      blanksStandardized: add("blanksStandardized"),
+      spellingsUnified: (t.cleaning.spellingsUnified ?? 0) + (report.spellingsUnified ?? 0),
+      spellingExamples: [...(t.cleaning.spellingExamples ?? []), ...(report.spellingExamples ?? [])].slice(0, 3),
+    },
+    quality: { ...quality, fixed: [...earlier, ...(quality.fixed ?? [])], fileRowNumbers: false },
   };
 }
 

@@ -29,7 +29,9 @@ import { DataTable } from "./DataTable";
 import { ResultChart } from "./ResultChart";
 import { chartNote, needsMoreRows, resolveChart, wantedChart, withoutChartClaims } from "@/lib/charts/resolve";
 import { downloadExcel } from "@/lib/data/export";
-import { checkTable, dropTable, loadFile, loadGoogleSheet } from "@/lib/data/load";
+import { downloadCleanExcel } from "@/lib/data/clean-export";
+import { sourceIssues, toConfirm } from "@/lib/data/quality";
+import { checkTable, cleanAgain, dropTable, loadFile, loadGoogleSheet, needsCleaning } from "@/lib/data/load";
 import { quoteIdent, runLimitedQuery, runQuery } from "@/lib/data/duckdb";
 import { forgetTable, loadAnswers, rememberTable, restoreTables, saveAnswers } from "@/lib/data/session";
 import { attachPage, forgetCloud, pullCloud, pullIfStale, pushCloud, setCloud, type CloudStatus } from "@/lib/data/cloud";
@@ -81,16 +83,32 @@ function cleaningNotes(t: TableInfo): string[] {
   const c = t.cleaning;
   return [
     c.emptyRowsRemoved && `${c.emptyRowsRemoved} empty rows removed`,
-    c.duplicateRowsRemoved && `${c.duplicateRowsRemoved} duplicate rows removed`,
+    c.duplicateRowsRemoved && `${c.duplicateRowsRemoved} duplicate row${c.duplicateRowsRemoved > 1 ? "s" : ""} removed`,
     c.emptyColumnsRemoved && `${c.emptyColumnsRemoved} empty columns removed`,
     c.numbersFixed && `${c.numbersFixed} numbers fixed (₹, commas)`,
     c.datesFixed && `${c.datesFixed} dates standardized`,
     c.blanksStandardized && `${c.blanksStandardized} “NA/-” values blanked`,
     c.totalRowsRemoved && `${c.totalRowsRemoved} “Total” row${c.totalRowsRemoved > 1 ? "s" : ""} removed (so sums aren't doubled)`,
     c.spellingsUnified &&
-      `${c.spellingsUnified} spellings made the same${c.spellingExamples?.length ? ` (e.g. ${c.spellingExamples.join(", ")})` : ""}`,
+      `${c.spellingsUnified} spelling${c.spellingsUnified > 1 ? "s" : ""} made the same${c.spellingExamples?.length ? ` (e.g. ${c.spellingExamples.join(", ")})` : ""}`,
     c.renamedColumns.length && `${c.renamedColumns.length} column names tidied`,
   ].filter(Boolean) as string[];
+}
+
+/** "Cleaned for you: 5 duplicate rows removed, 57 spellings made the same. 1 thing to confirm." */
+function cleanSummary(files: TableInfo[]): string {
+  const sum = (pick: (t: TableInfo) => number | undefined) => files.reduce((n, t) => n + (pick(t) ?? 0), 0);
+  const fixed = (kinds: string[]) => sum((t) => t.quality?.fixed?.filter((f) => kinds.includes(f.kind)).reduce((n, f) => n + f.count, 0));
+  const parts: [number, string, string][] = [
+    [sum((t) => t.cleaning.duplicateRowsRemoved), "duplicate row removed", "duplicate rows removed"],
+    [sum((t) => t.cleaning.spellingsUnified), "spelling made the same", "spellings made the same"],
+    [fixed(["invalid_phone", "invalid_email", "invalid_date", "invalid_number"]), "wrong value fixed or cleared", "wrong values fixed or cleared"],
+    [sum((t) => t.cleaning.numbersFixed + t.cleaning.datesFixed) + fixed(["phone_format"]), "number or date tidied", "numbers and dates tidied"],
+  ];
+  const done = parts.filter(([n]) => n > 0).map(([n, one, many]) => `${n.toLocaleString()} ${n === 1 ? one : many}`);
+  const left = sum((t) => toConfirm(t.quality).length);
+  const ask = left ? ` ${left} thing${left > 1 ? "s" : ""} to confirm: press the orange shield.` : "";
+  return `${done.length ? `Cleaned for you: ${done.join(", ")}.` : "Your data is clean. Nothing needed fixing."}${ask}`;
 }
 
 export function Workspace({ email }: { email: string | null }) {
@@ -182,9 +200,6 @@ export function Workspace({ email }: { email: string | null }) {
       const added = await load();
       if (added.length === 0) throw new Error("No data found in that file.");
       show((prev) => [...prev, ...added]);
-      // Show the data check straight away when something needs a look.
-      const flagged = added.find((t) => t.quality && t.quality.issues.length > 0);
-      if (flagged) setCheckOpen(flagged.name);
       for (const t of added) {
         await rememberTable(t);
         void pushCloud(t.name);
@@ -194,6 +209,39 @@ export function Workspace({ email }: { email: string | null }) {
     } catch (e) {
       setLoadError(e instanceof Error ? e.message : String(e));
       return false;
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  /** Cleans files added before problems were fixed automatically, and saves the clean copies. */
+  async function cleanOlder() {
+    setBusy("Cleaning your files…");
+    setLoadError(null);
+    setPreview(null);
+    try {
+      for (const t of shown.current.filter(needsCleaning)) {
+        const cleaned = await cleanAgain(t);
+        show((prev) => prev.map((p) => (p.name === t.name ? cleaned : p)));
+        await rememberTable(cleaned);
+        // The cloud keeps one copy per file, so the old copy goes and the clean one is saved.
+        void forgetCloud(t.name);
+        void pushCloud(t.name);
+      }
+    } catch (e) {
+      setLoadError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function downloadClean() {
+    setBusy("Making your clean Excel file…");
+    setLoadError(null);
+    try {
+      await downloadCleanExcel(files);
+    } catch (e) {
+      setLoadError(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(null);
     }
@@ -210,7 +258,7 @@ export function Workspace({ email }: { email: string | null }) {
       try {
         const out = await api<{ fixed: number }>("/api/issues/sync", {
           method: "POST",
-          body: JSON.stringify({ table: t.name, source: t.source, keys: t.quality.issues.map((i) => issueKey(i.kind, i.column)) }),
+          body: JSON.stringify({ table: t.name, source: t.source, keys: sourceIssues(t.quality).map((i) => issueKey(i.kind, i.column)) }),
         });
         fixed += out.fixed;
       } catch {
@@ -446,6 +494,9 @@ export function Workspace({ email }: { email: string | null }) {
   }
 
   const ready = tables.length > 0;
+  // Uploaded files and sheets, not records lists or tables made in the app.
+  const files = tables.filter((t) => !t.recordsListId && !/^(Answer|Appended|Lookup): /.test(t.source));
+  const older = tables.filter(needsCleaning);
 
   return (
     <div className="flex-1 flex flex-col bg-canvas min-h-dvh">
@@ -667,7 +718,7 @@ export function Workspace({ email }: { email: string | null }) {
             )}
 
             {ready && (
-              <ul className="divide-y divide-zinc-100 -my-1">
+              <ul className="divide-y divide-zinc-100 -mt-1">
                 {tables.map((t) => {
                   const notes = cleaningNotes(t);
                   return (
@@ -680,22 +731,23 @@ export function Workspace({ email }: { email: string | null }) {
                           <div className="font-mono text-sm font-medium truncate">{t.name}</div>
                           <div className="text-xs text-zinc-500 leading-snug">
                             {t.rowCount.toLocaleString()} rows · {t.columns.length} columns
-                            {notes.length > 0 && <span className="text-emerald-700"> · auto-cleaned</span>}
-                            {t.quality &&
-                              (t.quality.issues.length > 0 ? (
-                                <span className="text-amber-700">
-                                  {" "}· {t.quality.issues.length} problem{t.quality.issues.length > 1 ? "s" : ""} found
-                                </span>
-                              ) : (
-                                <span className="text-emerald-700"> · data check passed</span>
-                              ))}
+                            {needsCleaning(t) ? (
+                              <span className="text-amber-700">
+                                {" "}· {t.quality!.issues.length} problem{t.quality!.issues.length > 1 ? "s" : ""} found
+                              </span>
+                            ) : (
+                              t.quality && <span className="text-emerald-700"> · clean</span>
+                            )}
+                            {!needsCleaning(t) && toConfirm(t.quality).length > 0 && (
+                              <span className="text-amber-700"> · {toConfirm(t.quality).length} to confirm</span>
+                            )}
                           </div>
                         </div>
                         <button
                           onClick={() => toggleCheck(t)}
                           title="Data check"
                           data-tour="check"
-                          className={`grid place-items-center size-8 rounded-lg hover:bg-zinc-100 ${checkOpen === t.name ? "text-indigo-600" : t.quality?.issues.length ? "text-amber-600" : "text-zinc-500"}`}
+                          className={`grid place-items-center size-8 rounded-lg hover:bg-zinc-100 ${checkOpen === t.name ? "text-indigo-600" : needsCleaning(t) || toConfirm(t.quality).length ? "text-amber-600" : "text-zinc-500"}`}
                         >
                           <ShieldCheck className="size-4" />
                         </button>
@@ -737,6 +789,24 @@ export function Workspace({ email }: { email: string | null }) {
                   );
                 })}
               </ul>
+            )}
+            {older.length > 0 && !busy && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+                <p className="min-w-0 flex-1 basis-56">
+                  {older.length} table{older.length > 1 ? "s were" : " was"} added before automatic cleaning.
+                </p>
+                <button onClick={cleanOlder} className="inline-flex items-center gap-1.5 rounded-lg btn-primary px-3 py-1.5 text-xs font-medium text-white">
+                  <Sparkles className="size-3.5" /> Clean now
+                </button>
+              </div>
+            )}
+            {files.length > 0 && older.length === 0 && !busy && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900">
+                <p className="min-w-0 flex-1 basis-56">{cleanSummary(files)}</p>
+                <button onClick={downloadClean} className="inline-flex items-center gap-1.5 rounded-lg btn-primary px-3 py-1.5 text-xs font-medium text-white">
+                  <Download className="size-3.5" /> Download clean Excel
+                </button>
+              </div>
             )}
           </div>
         </section>

@@ -14,6 +14,11 @@ Everything runs on free plans with no credit card: Vercel Hobby, Supabase Free, 
   Pressing **Explain this** on an answer also sends that result (first 50 rows plus totals) to the AI.
 - **Auto-clean** on every upload: trims text, blanks out `NA`/`-`, fixes numbers like `₹1,20,000` and `(500)`,
   turns `DD/MM/YYYY` into real dates, drops empty rows/columns and exact duplicate rows, and tidies column names.
+- **Problems are fixed on upload** (`src/lib/data/autofix.ts`): duplicate rows and the same entry typed twice are removed,
+  spellings made the same, phone numbers put in one format, and impossible dates, phones, emails and amounts corrected or cleared.
+  Every change is listed with its old value (shield button), and **Download clean Excel** gives the clean file back with a
+  *Changes made* sheet. Blanks and unusual values are left alone, and rows that share an ID but differ are kept for a person to
+  confirm. Live Google Sheets in saved reports get the same cleaning. `npm run test:clean` checks it, also before every build.
 - **Ask → SQL → table + chart.** If the AI's SQL fails, it automatically gets one chance to fix it.
   You can also edit the SQL and run it yourself. Only read-only `SELECT` queries are allowed.
 

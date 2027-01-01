@@ -31,7 +31,7 @@ const STEPS: Step[] = [
   },
   {
     title: "Check and clean",
-    text: "Press the shield next to a table to see its data check: duplicates, blanks and spellings to fix. Send problems to your team in one click.",
+    text: "Every file is cleaned for you: duplicates removed, spellings and wrong dates fixed. Press the shield next to a table to see each change, or download the clean Excel.",
     Icon: ShieldCheck,
     page: "/workspace",
     targets: ['[data-tour="check"]', '[data-tour="data"]'],

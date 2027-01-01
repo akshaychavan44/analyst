@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { CircleCheck, LoaderCircle, Mail, Send, TriangleAlert, X } from "lucide-react";
-import type { QualityIssue, QualityReport } from "@/lib/data/quality";
+import { sourceIssues, type QualityIssue, type QualityReport } from "@/lib/data/quality";
 import type { TableInfo } from "@/lib/data/types";
 import { api } from "@/lib/reports/client";
 import { ownerFor, type TeamOwner } from "@/lib/team/types";
@@ -21,6 +21,7 @@ type SendResult = { email: string; sent: boolean; error?: string; mailto?: strin
 
 /** Picks who fixes each problem (suggested from the team list), then emails them and adds the problems to the tracker. */
 export function SendIssuesPanel({ table, report, onClose }: { table: TableInfo; report: QualityReport; onClose: () => void }) {
+  const issues = useMemo(() => sourceIssues(report), [report]);
   const [owners, setOwners] = useState<TeamOwner[] | null>(null);
   const [emailReady, setEmailReady] = useState(true);
   const [picks, setPicks] = useState<Pick[]>([]);
@@ -35,14 +36,14 @@ export function SendIssuesPanel({ table, report, onClose }: { table: TableInfo; 
         setOwners(d.owners);
         setEmailReady(d.emailReady);
         setPicks(
-          report.issues.map((i) => {
+          issues.map((i) => {
             const o = ownerFor(d.owners, table.name, i.column);
             return { on: i.severity !== "low" || Boolean(o), owner: o?.id ?? (d.owners.length ? "" : OTHER), email: "" };
           }),
         );
       })
       .catch((e) => setError(e instanceof Error ? e.message : String(e)));
-  }, [report, table.name]);
+  }, [issues, table.name]);
 
   const set = (n: number, p: Partial<Pick>) => setPicks((all) => all.map((x, i) => (i === n ? { ...x, ...p } : x)));
 
@@ -55,12 +56,12 @@ export function SendIssuesPanel({ table, report, onClose }: { table: TableInfo; 
       const email = (o?.email ?? p.email).trim().toLowerCase();
       if (!email) return;
       const entry = by.get(email) ?? { name: o?.name ?? "", email, team: o?.team ?? "", issues: [] };
-      entry.issues.push(report.issues[n]);
+      entry.issues.push(issues[n]);
       by.set(email, entry);
     });
     return [...by.values()];
-  }, [picks, owners, report.issues]);
-  const missingPerson = picks.some((p, n) => p.on && !owners?.some((o) => o.id === p.owner) && !p.email.trim() && report.issues[n]);
+  }, [picks, owners, issues]);
+  const missingPerson = picks.some((p, n) => p.on && !owners?.some((o) => o.id === p.owner) && !p.email.trim() && issues[n]);
 
   async function send() {
     setBusy(true);
@@ -136,7 +137,7 @@ export function SendIssuesPanel({ table, report, onClose }: { table: TableInfo; 
       {owners && !results && (
         <>
           <ul className="space-y-1.5">
-            {report.issues.map((issue, n) => {
+            {issues.map((issue, n) => {
               const p = picks[n];
               if (!p) return null;
               return (
